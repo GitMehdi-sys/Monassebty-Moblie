@@ -1,0 +1,832 @@
+part of 'main.dart';
+
+const _categories = [
+  (
+    label: 'Venues',
+    full: 'Venues',
+    description: '',
+    icon: 'ArchInk',
+    color: pink,
+  ),
+  (
+    label: 'Catering',
+    full: 'Catering',
+    description: 'Menus and service',
+    icon: 'UtensilsInk',
+    color: peach,
+  ),
+  (
+    label: 'Photos',
+    full: 'Photography',
+    description: 'Photo and video',
+    icon: 'CameraInk',
+    color: lilac,
+  ),
+  (
+    label: 'Flowers',
+    full: 'Flowers',
+    description: 'Bouquets and décor',
+    icon: 'FlowerInk',
+    color: sage,
+  ),
+];
+
+Future<void> _showLocation(BuildContext context) => showDialog<void>(
+  context: context,
+  builder: (context) => AlertDialog(
+    title: const Text('Casablanca, Morocco'),
+    content: const Text('The sample directory covers Casablanca.'),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Done'),
+      ),
+    ],
+  ),
+);
+
+extension _Marketplace on _ShellState {
+  Future<void> searchVenues() async {
+    final value = await askForText(
+      context,
+      'Search venues',
+      initial: query,
+      label: 'Venue name or area',
+      action: 'Search',
+    );
+    if (mounted && value != null) browse(search: value);
+  }
+
+  Widget explore() {
+    final featured = venues.first;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(21, 6, 27, 16),
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Flexible(child: heading('Monasebty', size: 35)),
+            const SizedBox(width: 8),
+            pill(
+              'Casablanca',
+              selected: true,
+              padding: 20,
+              onTap: () => _showLocation(context),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        heading('Find your wedding team', size: 36),
+        supporting('Venues and vendors for your day.'),
+        const SizedBox(height: 6),
+        Surface(
+          child: Row(
+            children: [
+              Expanded(
+                child: InkWell(
+                  onTap: searchVenues,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(15, 8, 0, 8),
+                    child: Row(
+                      children: [
+                        artIcon('SearchBerry'),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              section('What are you looking for?', size: 15),
+                              supporting('Casablanca · Any date'),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              IconButton(
+                onPressed: () => open(_Page.filters),
+                icon: artIcon('SlidersBerry', size: 20),
+                tooltip: 'Filters',
+              ),
+              const SizedBox(width: 3),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+        Surface(
+          radius: 22,
+          outlined: false,
+          onTap: () => browse(search: ''),
+          child: Stack(
+            children: [
+              photo('dinner', height: 205, width: double.infinity),
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        const Color(0x001f0c1b),
+                        const Color(0x0a1f0c1b),
+                        const Color(0x471f0c1b),
+                        const Color(0xc91f0c1b),
+                        const Color(0xfa1f0c1b),
+                      ],
+                      stops: const [0, .32, .52, .73, 1],
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 19,
+                right: 16,
+                bottom: 17,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          eyebrow('WEDDING VENUES IN CASABLANCA', color: white),
+                          const SizedBox(height: 3),
+                          heading('Find your venue', size: 38, color: white),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    roundButton(
+                      'Browse venues',
+                      'ArrowBerry',
+                      () => browse(search: ''),
+                      outlined: false,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 24),
+        section('Browse by category'),
+        const SizedBox(height: 8),
+        Row(
+          children: _categories
+              .map(
+                (item) => Expanded(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: item.label == 'Venues'
+                        ? () => browse(search: '')
+                        : () => open(_Page.vendors, category: item.full),
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 48,
+                          height: 44,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: item.color,
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: artIcon(item.icon, size: 22),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          item.label,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: ink,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              )
+              .toList(),
+        ),
+        const SizedBox(height: 18),
+        Row(
+          children: [
+            Expanded(child: section('Featured venues', size: 22)),
+            TextButton(
+              onPressed: () => browse(search: ''),
+              child: const Text('View all'),
+            ),
+          ],
+        ),
+        _VenueCard(
+          venue: featured,
+          plan: plan,
+          compact: true,
+          open: () => open(_Page.venue, venue: featured),
+        ),
+      ],
+    );
+  }
+
+  Widget results() {
+    final listings = filters.results(query);
+    final active =
+        filters.capacity != Capacity.any ||
+        filters.minimum > 0 ||
+        filters.maximum != null ||
+        filters.date != null ||
+        query.isNotEmpty;
+    return Column(
+      children: [
+        screenHeader(
+          'Explore',
+          back,
+          action: roundButton(
+            'Filters',
+            'SlidersInk',
+            () => open(_Page.filters),
+          ),
+        ),
+        Expanded(
+          child: screenScroll([
+            heading('Wedding venues', size: 43),
+            const SizedBox(height: 4),
+            supporting(
+              '${listings.length} ${listings.length == 1 ? 'venue' : 'venues'} in Casablanca',
+            ),
+            const SizedBox(height: 11),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                pill(
+                  'Casablanca',
+                  selected: true,
+                  onTap: () => _showLocation(context),
+                ),
+                if (filters.capacity == Capacity.any || filters.date != null)
+                  pill(
+                    filters.date == null
+                        ? 'Any date'
+                        : dateLabel(filters.date!),
+                    selected: filters.date != null,
+                    onTap: () => open(_Page.filters),
+                  ),
+                pill(
+                  filters.capacity == Capacity.any
+                      ? 'Guests'
+                      : '${filters.capacity.label} guests',
+                  selected: filters.capacity != Capacity.any,
+                  onTap: () => open(_Page.filters),
+                ),
+                if (query.isNotEmpty)
+                  pill(query, selected: true, onTap: searchVenues),
+              ],
+            ),
+            if (filters.date != null) ...[
+              gap,
+              supporting('Confirm availability for this date with the venue.'),
+            ],
+            const SizedBox(height: 20),
+            for (final venue in listings) ...[
+              _VenueCard(
+                venue: venue,
+                plan: plan,
+                open: () => open(_Page.venue, venue: venue),
+              ),
+              const SizedBox(height: 18),
+            ],
+            if (listings.isEmpty) ...[
+              section('No matching venues'),
+              supporting('Try another search or adjust your filters.'),
+              gap,
+            ],
+            if (active) primary('Clear filters', clearResults),
+          ], top: 1),
+        ),
+      ],
+    );
+  }
+
+  Widget saved() {
+    final listings = plan.saved
+        .toList()
+        .reversed
+        .map((id) => venues.firstWhere((venue) => venue.id == id))
+        .toList();
+    return screenScroll([
+      heading('Saved venues', size: 48),
+      gap,
+      supporting('Keep your favourites together as you compare.', size: 16),
+      const SizedBox(height: 10),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: pill('Venues · ${listings.length}', selected: true, padding: 23),
+      ),
+      const SizedBox(height: 22),
+      for (final venue in listings) ...[
+        _VenueCard(
+          venue: venue,
+          plan: plan,
+          open: () => open(_Page.venue, venue: venue),
+        ),
+        const SizedBox(height: 18),
+      ],
+      if (listings.length < venues.length) ...[
+        const SizedBox(height: 23),
+        section(
+          listings.isEmpty ? 'No saved venues yet' : 'Still looking?',
+          size: 22,
+        ),
+        const SizedBox(height: 4),
+        supporting('Explore more venues around Casablanca.'),
+        const SizedBox(height: 18),
+        primary('Browse venues', () => browse(search: '')),
+      ],
+    ], top: 20);
+  }
+
+  Widget vendors(String? category) {
+    Future<void> viewCategory(String name) => showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(name),
+        content: const Text(
+          'There are no sample listings in this category yet.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Done'),
+          ),
+        ],
+      ),
+    );
+    return Column(
+      children: [
+        screenHeader('Explore', back),
+        Expanded(
+          child: screenScroll([
+            heading('Wedding vendors', size: 43),
+            const SizedBox(height: 4),
+            supporting('Find the people who bring your day together.'),
+            const SizedBox(height: 23),
+            photo('florals', width: double.infinity, height: 193, radius: 22),
+            const SizedBox(height: 30),
+            for (final item in _categories.skip(1)) ...[
+              menuRow(
+                item.full,
+                item.description,
+                item.icon,
+                item.color,
+                () => viewCategory(item.full),
+              ),
+              gap,
+              if (item.full == category) ...[
+                supporting(
+                  'No sample ${item.full.toLowerCase()} listings yet.',
+                ),
+                gap,
+              ],
+            ],
+          ], top: 8),
+        ),
+      ],
+    );
+  }
+}
+
+class _VenueCard extends StatelessWidget {
+  const _VenueCard({
+    required this.venue,
+    required this.plan,
+    required this.open,
+    this.compact = false,
+  });
+  final Venue venue;
+  final Plan plan;
+  final VoidCallback open;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) => Surface(
+    radius: 22,
+    child: Stack(
+      children: [
+        InkWell(
+          onTap: open,
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: compact
+                ? Row(
+                    children: [
+                      photo(venue.photo, width: 83, height: 83, radius: 12),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.only(right: 37),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              heading(venue.name, size: 25),
+                              supporting(
+                                'Up to ${venue.capacity} guests · ${venue.rate}',
+                                size: 13,
+                              ),
+                              const SizedBox(height: 5),
+                              _venuePrice(venue, size: 13),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      photo(
+                        venue.photo,
+                        width: double.infinity,
+                        height: 126,
+                        radius: 15,
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(8, 6, 8, 3),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(child: heading(venue.name, size: 25)),
+                                const SizedBox(width: 5),
+                                _rating(venue, badge: true),
+                              ],
+                            ),
+                            const SizedBox(height: 3),
+                            supporting(
+                              '${venue.area} · Up to ${venue.capacity} guests',
+                            ),
+                            const Divider(color: border, height: 8),
+                            _venuePrice(venue),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
+        ),
+        Positioned(
+          right: compact ? 2 : 19,
+          top: compact ? 6 : 14,
+          child: _saveVenue(venue, plan, size: 46),
+        ),
+      ],
+    ),
+  );
+}
+
+Widget _venuePrice(Venue venue, {double size = 14}) => Text(
+  'From ${money(venue.price)}',
+  style: TextStyle(color: berry, fontSize: size, fontWeight: FontWeight.w700),
+);
+
+Widget _saveVenue(
+  Venue venue,
+  Plan plan, {
+  double size = 48,
+  bool outlined = false,
+}) {
+  final saved = plan.saved.contains(venue.id);
+  return roundButton(
+    saved ? 'Remove ${venue.name} from saved venues' : 'Save ${venue.name}',
+    'HeartBerry',
+    () => plan.toggleSaved(venue),
+    size: size,
+    color: saved ? pink : white,
+    outlined: outlined && !saved,
+  );
+}
+
+Widget _rating(Venue venue, {bool badge = false}) => Container(
+  padding: EdgeInsets.symmetric(horizontal: badge ? 7 : 0, vertical: 4),
+  decoration: BoxDecoration(
+    color: badge ? pink : Colors.transparent,
+    borderRadius: BorderRadius.circular(20),
+  ),
+  child: Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      artIcon('StarBerry', size: badge ? 14 : 16),
+      const SizedBox(width: 4),
+      Text(
+        venue.rating,
+        style: TextStyle(
+          color: ink,
+          fontSize: badge ? 12 : 14,
+          fontWeight: badge ? FontWeight.w500 : FontWeight.w700,
+        ),
+      ),
+    ],
+  ),
+);
+
+class _VenueDetails extends StatefulWidget {
+  const _VenueDetails({
+    required this.venue,
+    required this.plan,
+    required this.back,
+    required this.quote,
+  });
+  final Venue venue;
+  final Plan plan;
+  final VoidCallback back, quote;
+
+  @override
+  State<_VenueDetails> createState() => _VenueDetailsState();
+}
+
+class _VenueDetailsState extends State<_VenueDetails> {
+  String? selection;
+  Venue get venue => widget.venue;
+
+  @override
+  Widget build(BuildContext context) {
+    final garden = venue.id == 'riad';
+    return Column(
+      children: [
+        screenHeader(
+          'Venue details',
+          widget.back,
+          action: _saveVenue(venue, widget.plan, outlined: true),
+        ),
+        Expanded(
+          child: screenScroll([
+            photo(
+              selection ?? venue.photo,
+              width: double.infinity,
+              height: 234,
+              radius: 22,
+            ),
+            const SizedBox(height: 9),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (index, image) in venue.gallery.indexed)
+                  Semantics(
+                    label: 'Show venue photo ${index + 1}',
+                    button: true,
+                    selected: image == (selection ?? venue.photo),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () => setState(() => selection = image),
+                      child: photo(image, width: 76, height: 48, radius: 10),
+                    ),
+                  ),
+              ],
+            ),
+            const Divider(color: border, height: 27),
+            eyebrow(venue.type.toUpperCase()),
+            const SizedBox(height: 5),
+            heading(venue.name, size: 44),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                artIcon('PinBerry', size: 16),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: supporting(
+                    garden ? 'Casablanca, Morocco' : 'Ain Diab, Casablanca',
+                  ),
+                ),
+                _rating(venue),
+                const SizedBox(width: 8),
+              ],
+            ),
+            const SizedBox(height: 17),
+            Surface(
+              color: garden ? sage : lilac,
+              outlined: false,
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  artIcon(garden ? 'PeopleForest' : 'PeopleDark'),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Up to ${venue.capacity} guests',
+                      style: TextStyle(
+                        color: garden ? forest : plum,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+            section('About the venue'),
+            const SizedBox(height: 3),
+            supporting(venue.description, size: 16),
+          ], top: 8),
+        ),
+        stickyAction(
+          'Request a quote',
+          widget.quote,
+          note: 'From ${money(venue.price)} · Final price from the venue',
+        ),
+      ],
+    );
+  }
+}
+
+class _Filters extends StatefulWidget {
+  const _Filters({
+    required this.initial,
+    required this.query,
+    required this.close,
+    required this.apply,
+  });
+  final VenueFilters initial;
+  final String query;
+  final VoidCallback close;
+  final ValueChanged<VenueFilters> apply;
+
+  @override
+  State<_Filters> createState() => _FiltersState();
+}
+
+class _FiltersState extends State<_Filters> {
+  late DateTime? date = widget.initial.date;
+  late Capacity capacity = widget.initial.capacity;
+  late int minimum = widget.initial.minimum;
+  late int? maximum = widget.initial.maximum;
+
+  Future<void> chooseDate() async {
+    if (date != null) {
+      final choice = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(dateLabel(date!)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Use any date'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Choose date'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || choice == null) return;
+      if (!choice) {
+        setState(() => date = null);
+        return;
+      }
+    }
+    final value = await selectDate(context, date);
+    if (mounted && value != null) setState(() => date = value);
+  }
+
+  Future<void> editBudget({required bool min}) async {
+    final value = await askForText(
+      context,
+      min ? 'Minimum budget' : 'Maximum budget',
+      initial: min ? '$minimum' : (maximum?.toString() ?? ''),
+      label: 'Amount in MAD',
+      inputType: TextInputType.number,
+      validate: (value) {
+        if (!min && value.isEmpty) return null;
+        final error = nonnegativeInteger(value);
+        if (error != null) return error;
+        final amount = int.parse(value);
+        if (min && maximum != null && amount > maximum!) {
+          return 'Enter at most ${money(maximum!)}.';
+        }
+        if (!min && amount < minimum) {
+          return 'Enter at least ${money(minimum)}.';
+        }
+        return null;
+      },
+    );
+    if (!mounted || value == null) return;
+    setState(() {
+      if (min) {
+        minimum = int.parse(value);
+      } else {
+        maximum = int.tryParse(value);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final draft = VenueFilters(
+      date: date,
+      capacity: capacity,
+      minimum: minimum,
+      maximum: maximum,
+    );
+    final count = draft.results(widget.query).length;
+    return Column(
+      children: [
+        screenHeader('Filters', widget.close, backIcon: 'CloseInk'),
+        Expanded(
+          child: screenScroll([
+            heading('Narrow your search', size: 43),
+            const SizedBox(height: 5),
+            supporting('Start with what you know. Leave the rest open.'),
+            const SizedBox(height: 30),
+            section('Location & date', size: 20),
+            gap,
+            labeledControl(
+              'CITY',
+              'Casablanca',
+              icon: 'PinBerry',
+              onTap: () => _showLocation(context),
+            ),
+            gap,
+            labeledControl(
+              'WEDDING DATE',
+              date == null ? 'Any date' : dateLabel(date!),
+              icon: 'CalendarBerry',
+              onTap: chooseDate,
+            ),
+            const SizedBox(height: 24),
+            section('Guest count', size: 20),
+            const SizedBox(height: 16),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final controls = Capacity.values
+                    .map(
+                      (value) => pill(
+                        value.label,
+                        selected: capacity == value,
+                        padding: 10,
+                        onTap: () => setState(() => capacity = value),
+                      ),
+                    )
+                    .toList();
+                if (constraints.maxWidth < 315 ||
+                    MediaQuery.textScalerOf(context).scale(13) > 15) {
+                  return Wrap(spacing: 8, runSpacing: 8, children: controls);
+                }
+                return Row(
+                  children: [
+                    for (final (index, control) in controls.indexed) ...[
+                      if (index > 0) const SizedBox(width: 8),
+                      Expanded(
+                        flex: index == 1
+                            ? 13
+                            : index == 2
+                            ? 12
+                            : 10,
+                        child: control,
+                      ),
+                    ],
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 15),
+            const Divider(color: border),
+            const SizedBox(height: 16),
+            section('Venue budget', size: 20),
+            const SizedBox(height: 3),
+            supporting('Starting price in MAD'),
+            const SizedBox(height: 15),
+            Row(
+              children: [
+                Expanded(
+                  child: labeledControl(
+                    'MINIMUM',
+                    money(minimum),
+                    onTap: () => editBudget(min: true),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: labeledControl(
+                    'MAXIMUM',
+                    maximum == null ? 'Any price' : money(maximum!),
+                    onTap: () => editBudget(min: false),
+                  ),
+                ),
+              ],
+            ),
+          ], top: 11),
+        ),
+        stickyAction(
+          'Show $count ${count == 1 ? 'venue' : 'venues'}',
+          () => widget.apply(draft),
+        ),
+      ],
+    );
+  }
+}
