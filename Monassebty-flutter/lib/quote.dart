@@ -233,7 +233,7 @@ class _QuoteFormState extends State<_QuoteForm> {
         stickyAction(
           saving ? 'Saving…' : 'Save quote request',
           saving ? null : save,
-          note: 'Demo · Your request stays on this device.',
+          note: 'Demo · Saved to your plan; the venue is not contacted.',
         ),
       ],
     );
@@ -270,7 +270,7 @@ extension _QuoteConfirmation on _ShellState {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14),
             child: supporting(
-              'Your request for ${request.venue.name} was saved on this device.',
+              'Your request for ${request.venue.name} was saved to your wedding plan. The venue is not contacted in this demo.',
               size: 17,
               align: TextAlign.center,
             ),

@@ -350,7 +350,7 @@ extension _Planner on _ShellState {
                   vertical: 5,
                 ),
                 child: const Text(
-                  'Saved on this device',
+                  'Saved request',
                   style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
                 ),
               ),
@@ -378,7 +378,7 @@ extension _Planner on _ShellState {
             Text(request.email),
             if (request.message.isNotEmpty) ...[gap, Text(request.message)],
             gap,
-            supporting('Saved on this device.'),
+            supporting('Saved to your wedding plan.'),
           ],
         ),
       ),
@@ -455,7 +455,7 @@ extension _Planner on _ShellState {
       () => profileInfo(
         'Help',
         'Browse sample venues in Explore and tap the heart to compare favourites. '
-            'My wedding keeps your planning details and saved quote requests on this device.',
+            'My wedding keeps your planning details and quote requests. They sync to the Monasebty service when it is available.',
       ),
     ),
   ], top: 20);

@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: monasebty
+      POSTGRES_PASSWORD: monasebty
+      POSTGRES_DB: monasebty
+    ports:
+      - "5432:5432"
+    volumes:
+      - monasebty-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U monasebty -d monasebty"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  monasebty-postgres:

@@ -1,7 +1,10 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'api.dart';
 
 class Venue {
   const Venue(
@@ -23,10 +26,24 @@ class Venue {
   final int capacity, reviews, price;
   final String rate;
 
+  factory Venue.fromJson(Map<String, dynamic> data) => Venue(
+    data['id'] as String,
+    data['name'] as String,
+    data['area'] as String,
+    data['type'] as String,
+    data['photo'] as String,
+    (data['gallery'] as List).cast<String>(),
+    (data['capacity'] as num).toInt(),
+    data['rate'].toString(),
+    (data['reviews'] as num).toInt(),
+    (data['price'] as num).toInt(),
+    data['description'] as String,
+  );
+
   String get rating => '$rate ($reviews)';
 }
 
-const venues = [
+List<Venue> venues = [
   Venue(
     'riad',
     'Riad Les Orangers',
@@ -113,7 +130,7 @@ class QuoteRequest {
 
   Map<String, Object> toJson() => {
     'venue': venueId,
-    'date': date.toIso8601String(),
+    'date': date.toIso8601String().substring(0, 10),
     'guests': guests,
     'email': email,
     'message': message,
@@ -129,9 +146,11 @@ class QuoteRequest {
 }
 
 class Plan extends ChangeNotifier {
-  Plan(this.preferences);
+  Plan(this.preferences, [this.api]);
   final SharedPreferencesAsync? preferences;
+  final MonasebtyApi? api;
   static const storageKey = 'monasebty.concept.v1';
+  static const plannerIdKey = 'monasebty.planner_id.v1';
 
   final saved = <String>{'riad'};
   final tasks = <bool>[true, false, false, false];
@@ -151,41 +170,103 @@ class Plan extends ChangeNotifier {
   int get guestCount => groups.values.fold(0, (total, value) => total + value);
 
   static Future<Plan> load() async {
-    final plan = Plan(SharedPreferencesAsync());
+    final preferences = SharedPreferencesAsync();
+    var plannerId = await preferences.getString(plannerIdKey);
+    if (plannerId == null) {
+      plannerId = _newPlannerId();
+      await preferences.setString(plannerIdKey, plannerId);
+    }
+    final plan = Plan(preferences, MonasebtyApi(plannerId));
     try {
       final stored = await plan.preferences!.getString(storageKey);
-      if (stored == null) return plan;
-      final data = jsonDecode(stored) as Map<String, dynamic>;
-      final savedIds = (data['saved'] as List).cast<String>();
-      final storedTasks = (data['tasks'] as List).cast<bool>();
-      final storedBudget = (data['budget'] as Map).cast<String, int>();
-      final storedGroups = (data['groups'] as Map).cast<String, int>();
-      final storedRequests = (data['requests'] as List)
-          .map((entry) => QuoteRequest.fromJson(entry as Map<String, dynamic>))
-          .toList();
-      final storedDate = DateTime.parse(data['date'] as String);
-      plan.saved
-        ..clear()
-        ..addAll(savedIds.where((id) => venues.any((venue) => venue.id == id)));
-      for (var i = 0; i < plan.tasks.length && i < storedTasks.length; i++) {
-        plan.tasks[i] = storedTasks[i];
+      if (stored != null) {
+        final data = jsonDecode(stored) as Map<String, dynamic>;
+        final savedIds = (data['saved'] as List).cast<String>();
+        final storedTasks = (data['tasks'] as List).cast<bool>();
+        final storedBudget = (data['budget'] as Map).cast<String, int>();
+        final storedGroups = (data['groups'] as Map).cast<String, int>();
+        final storedRequests = (data['requests'] as List)
+            .map((entry) => QuoteRequest.fromJson(entry as Map<String, dynamic>))
+            .toList();
+        final storedDate = DateTime.parse(data['date'] as String);
+        plan.saved
+          ..clear()
+          ..addAll(savedIds.where((id) => venues.any((venue) => venue.id == id)));
+        for (var i = 0; i < plan.tasks.length && i < storedTasks.length; i++) {
+          plan.tasks[i] = storedTasks[i];
+        }
+        for (final key in plan.budget.keys.toList()) {
+          plan.budget[key] = storedBudget[key] ?? plan.budget[key]!;
+        }
+        for (final key in plan.groups.keys.toList()) {
+          plan.groups[key] = storedGroups[key] ?? plan.groups[key]!;
+        }
+        plan.requests.addAll(
+          storedRequests.where(
+            (request) => venues.any((venue) => venue.id == request.venueId),
+          ),
+        );
+        plan.date = storedDate;
       }
-      for (final key in plan.budget.keys.toList()) {
-        plan.budget[key] = storedBudget[key] ?? plan.budget[key]!;
-      }
-      for (final key in plan.groups.keys.toList()) {
-        plan.groups[key] = storedGroups[key] ?? plan.groups[key]!;
-      }
-      plan.requests.addAll(
-        storedRequests.where(
-          (request) => venues.any((venue) => venue.id == request.venueId),
-        ),
-      );
-      plan.date = storedDate;
     } catch (error) {
       debugPrint('Could not restore the local Monasebty plan: $error');
     }
+    try {
+      venues = (await plan.api!.loadVenues()).map(Venue.fromJson).toList();
+      final localRequests = [...plan.requests];
+      if (await preferences.getString(storageKey) != null) {
+        await plan.api!.savePlanner(plan._snapshot());
+        plan._applyRemote(await plan.api!.loadPlanner());
+      } else {
+        plan._applyRemote(await plan.api!.loadPlanner());
+      }
+      for (final request in localRequests) {
+        if (!plan.requests.any((saved) => _sameRequest(saved, request))) {
+          try {
+            await plan.api!.createQuote(request.toJson());
+            plan.requests.add(request);
+          } catch (error) {
+            debugPrint('Could not sync an offline quote request: $error');
+            plan.requests.add(request);
+          }
+        }
+      }
+      await plan._persistLocal();
+    } catch (error) {
+      debugPrint('Planner API unavailable; using the saved local plan: $error');
+    }
     return plan;
+  }
+
+  static bool _sameRequest(QuoteRequest a, QuoteRequest b) =>
+      a.venueId == b.venueId &&
+      a.date.year == b.date.year && a.date.month == b.date.month && a.date.day == b.date.day &&
+      a.guests == b.guests && a.email == b.email && a.message == b.message;
+
+  static String _newPlannerId() {
+    final random = Random.secure();
+    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    final hex = bytes.map((value) => value.toRadixString(16).padLeft(2, '0')).join();
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+  }
+
+  void _applyRemote(Map<String, dynamic> data) {
+    saved..clear()..addAll((data['saved'] as List).cast<String>());
+    final storedTasks = (data['tasks'] as List).cast<bool>();
+    for (var i = 0; i < tasks.length && i < storedTasks.length; i++) {
+      tasks[i] = storedTasks[i];
+    }
+    final storedBudget = (data['budget'] as Map).map((key, value) => MapEntry(key as String, (value as num).toInt()));
+    budget..clear()..addAll(storedBudget);
+    final storedGroups = (data['groups'] as Map).map((key, value) => MapEntry(key as String, (value as num).toInt()));
+    groups..clear()..addAll(storedGroups);
+    requests
+      ..clear()
+      ..addAll((data['requests'] as List).map((entry) => QuoteRequest.fromJson(entry as Map<String, dynamic>)));
+    date = DateTime.parse(data['date'] as String);
+    notifyListeners();
   }
 
   void toggleSaved(Venue venue) {
@@ -216,8 +297,13 @@ class Plan extends ChangeNotifier {
 
   Future<bool> addRequest(QuoteRequest request) {
     final save = _pending.then((_) async {
+      try {
+        await api?.createQuote(request.toJson());
+      } catch (error) {
+        debugPrint('Quote API unavailable; saving the request on this device: $error');
+      }
       requests.insert(0, request);
-      if (!await _persist()) {
+      if (!await _persistLocal()) {
         requests.remove(request);
         return false;
       }
@@ -235,21 +321,30 @@ class Plan extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<bool> _persist() async {
-    final snapshot = jsonEncode({
+  Map<String, Object?> _snapshot() => {
       'saved': saved.toList(),
       'tasks': tasks,
       'budget': budget,
       'groups': groups,
-      'requests': requests.map((request) => request.toJson()).toList(),
-      'date': date.toIso8601String(),
-    });
+      'date': date.toIso8601String().substring(0, 10),
+    };
+
+  Future<bool> _persistLocal() async {
     try {
-      await preferences?.setString(storageKey, snapshot);
+      await preferences?.setString(storageKey, jsonEncode({..._snapshot(), 'requests': requests.map((request) => request.toJson()).toList()}));
       return true;
     } catch (error) {
       debugPrint('Could not persist the local Monasebty plan: $error');
       return false;
+    }
+  }
+
+  Future<void> _persist() async {
+    await _persistLocal();
+    try {
+      await api?.savePlanner(_snapshot());
+    } catch (error) {
+      debugPrint('Planner API unavailable; changes remain saved on this device: $error');
     }
   }
 }
