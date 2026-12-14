@@ -58,22 +58,26 @@ function derive(password: string, salt: string) {
 
 export async function demoAccount(directory: string, fields: z.input<typeof registration>) {
   const data = registration.parse(fields);
-  const salt = randomBytes(16).toString('hex');
   const users = new Documents(join(directory, 'accounts'), account);
+  const key = digest(data.email);
+  const existing = await users.read(key);
+  const salt = existing?.salt ?? randomBytes(16).toString('hex');
   const passwordHash = (await derive(data.password, salt)).toString('hex');
-  return users.update(
-    digest(data.email),
-    (current) =>
-      current ??
-      account.parse({
-        ...data,
-        id: randomUUID(),
-        salt,
-        passwordHash,
-        sessions: [],
-        application: data.accountType === 'vendor' ? application.parse(data) : undefined,
-      }),
-  );
+  const vendor = data.accountType === 'vendor' ? application.parse(data) : undefined;
+  return users.update(key, (current) => {
+    if (!current) {
+      return account.parse({ ...data, id: randomUUID(), salt, passwordHash, sessions: [], application: vendor });
+    }
+    const passwordChanged = current.passwordHash !== passwordHash;
+    if (!passwordChanged && (current.application || !vendor)) return current;
+    return {
+      ...current,
+      salt,
+      passwordHash,
+      sessions: passwordChanged ? [] : current.sessions,
+      application: current.application ?? vendor,
+    };
+  });
 }
 
 export function accounts(app: FastifyInstance, directory: string, catalog: string, ownerId?: string) {

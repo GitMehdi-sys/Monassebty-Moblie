@@ -114,7 +114,8 @@ class _ShellState extends State<_Shell> {
 
   Timer? retryTimer;
   AppLifecycleListener? lifecycle;
-  bool syncing = false;
+  Future<void>? _syncing;
+  int _syncVersion = 0;
   @override
   void initState() {
     super.initState();
@@ -124,16 +125,17 @@ class _ShellState extends State<_Shell> {
     }
   }
 
-  Future<void> sync() async {
-    if (syncing) return;
-    syncing = true;
-    try {
-      if (plan.pending && !plan.expired) await plan.retry();
-      if (mounted) await plan.refreshCatalog();
-      if (mounted && plan.catalogOnline) await plan.refreshAccount();
-    } finally {
-      syncing = false;
-    }
+  Future<void> sync() => _syncing ??= _sync().whenComplete(() {
+    _syncing = null;
+  });
+
+  Future<void> _sync() async {
+    if (plan.pending && !plan.expired) await plan.retry();
+    if (!mounted) return;
+    await plan.refreshCatalog();
+    if (!mounted) return;
+    await plan.refreshAccount();
+    if (mounted && plan.catalogOnline) setState(() => _syncVersion++);
   }
 
   @override
@@ -240,12 +242,7 @@ class _ShellState extends State<_Shell> {
     _Page.budget => budget(),
     _Page.guests => guests(),
     _Page.requests => requests(),
-    _Page.vendor =>
-      plan.role == 'vendor' ? _VendorPage(plan: plan, back: back) : profile(),
-    _Page.vendorListings =>
-      plan.role == 'vendor'
-          ? _VendorPage(plan: plan, back: back, initialTab: 1)
-          : profile(),
+    _Page.vendor || _Page.vendorListings => profile(),
     _Page.admin => profile(),
     _Page.portal => _VendorPortalPage(
       plan: plan,
@@ -262,14 +259,60 @@ class _ShellState extends State<_Shell> {
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: plan,
     builder: (context, _) {
-      if (plan.role == 'super_admin') {
+      if (!plan.expired && plan.role == 'super_admin') {
         return _AdminConsole(
           plan: plan,
           onSignOut: signOut,
           onLanguage: chooseLanguage,
         );
       }
-      final current = screen;
+      if (plan.signedIn &&
+          !plan.expired &&
+          const {'vendor', 'pending', 'rejected'}.contains(plan.role)) {
+        final settings = screen.page == _Page.profile;
+        return PopScope(
+          canPop: _stack.length == 1,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) back();
+          },
+          child: Scaffold(
+            backgroundColor: border,
+            body: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 720),
+                child: ColoredBox(
+                  color: paper,
+                  child: SafeArea(
+                    child: settings
+                        ? Column(
+                            children: [
+                              screenHeader('Vendor dashboard', back),
+                              Expanded(child: profile()),
+                            ],
+                          )
+                        : plan.role == 'vendor'
+                        ? _VendorPage(
+                            plan: plan,
+                            back: back,
+                            onProfile: () => open(_Page.profile),
+                            syncVersion: _syncVersion,
+                            initialTab: switch (screen.page) {
+                              _Page.vendor => 0,
+                              _Page.vendorListings => 1,
+                              _ => 2,
+                            },
+                          )
+                        : vendorStatus(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      }
+      final current = plan.expired && plan.role != 'customer'
+          ? const _Screen(_Page.profile)
+          : screen;
       final tabIndex = current.page.tab;
       final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
       final bottomInset = MediaQuery.paddingOf(context).bottom;
@@ -312,7 +355,9 @@ class _ShellState extends State<_Shell> {
                               duration: const Duration(milliseconds: 180),
                               child: KeyedSubtree(
                                 key: ObjectKey(current),
-                                child: content(),
+                                child: current.page == _Page.profile
+                                    ? profile()
+                                    : content(),
                               ),
                             ),
                           ),

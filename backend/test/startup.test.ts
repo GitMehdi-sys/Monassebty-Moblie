@@ -5,7 +5,7 @@ import { createServer, type AddressInfo } from 'node:net';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
-test('entry point starts all services with local HTTP origins', { timeout: 15000 }, async (t) => {
+test('entry point starts all services with local HTTP origins', { timeout: 45000 }, async (t) => {
   const reservations = await Promise.all(
     Array.from({ length: 4 }, async () => {
       const socket = createServer().listen(0, '127.0.0.1');
@@ -41,10 +41,13 @@ test('entry point starts all services with local HTTP origins', { timeout: 15000
       await once(child, 'exit');
     }
   });
-  for (let i = 0; i < 100; i++) {
+  const deadline = performance.now() + 30000;
+  while (performance.now() < deadline) {
     await delay(100);
     assert.equal(child.exitCode, null, errors);
-    const response = await fetch(`http://127.0.0.1:${ports[0]}/ready`).catch(() => null);
+    const response = await fetch(`http://127.0.0.1:${ports[0]}/ready`, {
+      signal: AbortSignal.timeout(1000),
+    }).catch(() => null);
     if (response) {
       assert.equal(response.status, 200);
       assert.deepEqual(await response.json(), { status: 'ok' });

@@ -383,14 +383,22 @@ class Plan extends ChangeNotifier {
     },
   );
 
-  // Accept a fresh server snapshot only while the planner is clean and idle.
   Future<void> refreshAccount() async {
-    if (!signedIn || pending || expired || conflict) return;
-    await settled;
+    if (!signedIn || expired) return;
     final generation = _generation;
     try {
-      final remote = await api!.planner();
       final profile = await api!.profile();
+      // Role changes apply even when a local planner edit cannot sync.
+      role = profile['role'] ?? 'customer';
+      if (!_profileDirty && generation == _generation) {
+        name = profile['name'];
+        language = profile['language'];
+        if (cities.contains(profile['city'])) city = profile['city'];
+      }
+      notifyListeners();
+      if (role != 'customer' || pending || conflict) return;
+
+      final remote = await api!.planner();
       if (generation != _generation || pending || conflict) return;
       final incoming = Plan.fromSnapshot({
         'city': city,
@@ -407,11 +415,12 @@ class Plan extends ChangeNotifier {
         ..clear()
         ..addAll(incoming.tasks);
       _mergeOfflineChanges(incoming);
-      role = profile['role'] ?? 'customer';
-      name = profile['name'];
-      language = profile['language'];
-      if (cities.contains(profile['city'])) city = profile['city'];
-      final local = requests.where((q) => q.status != 'delivered').toList();
+      final remoteIds = incoming.requests.map((q) => q.requestId).toSet();
+      final local = requests
+          .where(
+            (q) => q.status != 'delivered' && !remoteIds.contains(q.requestId),
+          )
+          .toList();
       requests
         ..clear()
         ..addAll(incoming.requests)

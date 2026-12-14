@@ -100,6 +100,43 @@ extension _Account on _ShellState {
     }
   }
 
+  Widget vendorStatus() => screenScroll([
+    eyebrow(roleLabel(plan.role)),
+    gap,
+    heading('Vendor portal', size: 42),
+    gap,
+    Surface(
+      color: plan.role == 'pending' ? peach : pink,
+      outlined: false,
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          section(plan.name, size: 22),
+          gap,
+          supporting(
+            plan.role == 'pending'
+                ? 'Your application is awaiting admin verification.'
+                : 'Vendor access was declined or revoked.',
+          ),
+          gap,
+          primary('Check status', () async {
+            await sync();
+            if (mounted && !plan.catalogOnline) {
+              await profileInfo('Sync', 'Could not connect. Try again.');
+            }
+          }),
+        ],
+      ),
+    ),
+    gap,
+    TextButton(
+      onPressed: () => open(_Page.profile),
+      child: Text(tr('Profile')),
+    ),
+    TextButton(onPressed: signOut, child: Text(tr('Sign out'))),
+  ], top: 24);
+
   Widget profile() => screenScroll([
     heading('Profile', size: 50),
     gap,
@@ -636,10 +673,14 @@ class _VendorPage extends StatefulWidget {
   const _VendorPage({
     required this.plan,
     required this.back,
+    this.onProfile,
+    this.syncVersion = 0,
     this.initialTab = 0,
   });
   final Plan plan;
   final VoidCallback back;
+  final VoidCallback? onProfile;
+  final int syncVersion;
   final int initialTab;
   @override
   State<_VendorPage> createState() => _VendorPageState();
@@ -650,9 +691,26 @@ class _VendorPageState extends State<_VendorPage> {
   String categoryFilter = 'all';
   late Future<Map<String, dynamic>> data = widget.plan.api!.vendor();
   bool busy = false;
-  void refresh() => setState(() {
-    data = widget.plan.api!.vendor();
-  });
+  Future<void> refresh() async {
+    final next = widget.plan.api!.vendor();
+    setState(() {
+      data = next;
+    });
+    try {
+      await next;
+    } catch (_) {
+      // The FutureBuilder displays the error and provides a refresh action.
+    }
+  }
+
+  @override
+  void didUpdateWidget(_VendorPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialTab != oldWidget.initialTab) {
+      activeTab = widget.initialTab;
+    }
+    if (widget.syncVersion != oldWidget.syncVersion && !busy) refresh();
+  }
 
   Future<void> _openEditor({
     String initialCategory = 'venues',
@@ -765,8 +823,10 @@ class _VendorPageState extends State<_VendorPage> {
   Widget build(BuildContext context) => Column(
     children: [
       screenHeader(
-        activeTab == 1 ? 'My listings' : 'Vendor inbox',
-        widget.back,
+        'Vendor dashboard',
+        widget.onProfile ?? widget.back,
+        backIcon: widget.onProfile == null ? 'BackInk' : 'UserBerry',
+        backLabel: widget.onProfile == null ? null : 'Profile',
         action: IconButton(
           tooltip: tr('Refresh'),
           onPressed: refresh,
@@ -780,8 +840,9 @@ class _VendorPageState extends State<_VendorPage> {
           padding: const EdgeInsets.all(4),
           child: Row(
             children: [
-              _tabPill('Dates & inbox', 0),
+              _tabPill('Overview', 2),
               _tabPill('My listings', 1),
+              _tabPill('Dates & inbox', 0),
             ],
           ),
         ),
@@ -808,10 +869,56 @@ class _VendorPageState extends State<_VendorPage> {
                 .toList();
             return AnimatedSwitcher(
               duration: const Duration(milliseconds: 200),
-              child: activeTab == 1
+              child: activeTab == 2
+                  ? RefreshIndicator(
+                      key: const ValueKey('vendor-overview'),
+                      onRefresh: refresh,
+                      child: screenScroll([
+                        Surface(
+                          color: plum,
+                          outlined: false,
+                          radius: 22,
+                          padding: const EdgeInsets.all(20),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              eyebrow('VENDOR PORTAL', color: peach),
+                              const SizedBox(height: 6),
+                              heading(widget.plan.name, size: 38, color: white),
+                              const SizedBox(height: 6),
+                              Text(
+                                tr('Today · {0}', [dateLabel(today)]),
+                                style: const TextStyle(color: white),
+                              ),
+                            ],
+                          ),
+                        ),
+                        gap,
+                        menuRow(
+                          'Manage listings',
+                          tr('{0} active listings', [
+                            venues.length + services.length,
+                          ]),
+                          'StarBerry',
+                          pink,
+                          () => setState(() => activeTab = 1),
+                        ),
+                        gap,
+                        menuRow(
+                          'Vendor inbox',
+                          tr('{0} venue requests', [requests.length]),
+                          'MailInk',
+                          sage,
+                          () => setState(() => activeTab = 0),
+                        ),
+                        gap,
+                        primary('Add listing', () => _openEditor()),
+                      ], top: 4),
+                    )
+                  : activeTab == 1
                   ? RefreshIndicator(
                       key: const ValueKey('vendor-listings'),
-                      onRefresh: () async => refresh(),
+                      onRefresh: refresh,
                       child: screenScroll([
                         Surface(
                           color: plum,
@@ -1069,7 +1176,7 @@ class _VendorPageState extends State<_VendorPage> {
                     )
                   : RefreshIndicator(
                       key: const ValueKey('vendor-inbox'),
-                      onRefresh: () async => refresh(),
+                      onRefresh: refresh,
                       child: screenScroll([
                         if (venues.isEmpty) ...[
                           section('No assigned venues'),

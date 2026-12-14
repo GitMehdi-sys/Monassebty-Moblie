@@ -96,13 +96,15 @@ void main() {
   });
 
   testWidgets(
-    'Pending vendors cannot access admin or inbox and Explore omits test copy',
+    'Pending vendors see application status and enter the dashboard after approval',
     (tester) async {
       final venue = {
         ...data['venues'][2] as Map<String, dynamic>,
         'availableDates': [dayKey(today)],
         'connected': true,
       };
+      final api = _TestInbox(venue, data['categories'])
+        ..accountRole = 'pending';
       final plan = Plan.fromSnapshot(
         {
           ...data,
@@ -110,12 +112,11 @@ void main() {
           'venues': [venue],
         },
         null,
-        _TestInbox(venue),
+        api,
       )..role = 'pending';
       await tester.pumpWidget(MonasebtyApp(plan: plan));
       await tester.pumpAndSettle();
-      expect(find.text('Test mode · No real payments'), findsNothing);
-      await tap(tester, find.text('Profile'));
+      expect(find.text('Vendor portal'), findsOneWidget);
       expect(
         find.text('Your application is awaiting admin verification.'),
         findsOneWidget,
@@ -124,28 +125,16 @@ void main() {
         'Vendor verification',
         'Vendor inbox',
         'Test orders',
+        'Explore',
+        'My wedding',
       ]) {
         expect(find.text(text), findsNothing);
       }
-      await tap(tester, find.text('Explore'));
-      await tap(tester, find.text('Find your venue'));
-      await tap(tester, find.text('Dar Sakia'));
-      await tester.scrollUntilVisible(
-        find.text('Available dates'),
-        120,
-        scrollable: find
-            .descendant(
-              of: find.byType(ListView),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Buy in demo'), findsNothing);
-      expect(
-        find.text('Sample venue for testing. No real booking or payment.'),
-        findsNothing,
-      );
+      api.accountRole = 'vendor';
+      await tap(tester, find.text('Check status'));
+      expect(find.text('Vendor dashboard'), findsOneWidget);
+      expect(find.text('Today · ${dateLabel(today)}'), findsOneWidget);
+      expect(find.text('My wedding'), findsNothing);
     },
   );
 
@@ -478,7 +467,7 @@ void main() {
         'connected': true,
         'availableDates': [dayKey(day)],
       };
-      final api = _TestInbox(venue);
+      final api = _TestInbox(venue, data['categories']);
       final plan = Plan.fromSnapshot(
         {
           ...data,
@@ -511,8 +500,8 @@ void main() {
       )..role = 'vendor';
       await tester.pumpWidget(MonasebtyApp(key: UniqueKey(), plan: vendorPlan));
       await tester.pumpAndSettle();
-      await tap(tester, find.text('Profile'));
-      await tap(tester, find.text('Vendor inbox'));
+      expect(find.text('Vendor dashboard'), findsOneWidget);
+      await tap(tester, find.text('Dates & inbox'));
       expect(find.text('Publish date'), findsOneWidget);
       expect(find.text('customer@example.com'), findsOneWidget);
       await tap(tester, find.text('Publish date'));
@@ -548,14 +537,33 @@ void main() {
 }
 
 class _TestInbox extends Fake implements MonasebtyApi {
-  _TestInbox(this.venue);
+  _TestInbox(this.venue, [this.categories = const []]);
   final Map<String, dynamic> venue;
+  final List<dynamic> categories;
   final inbox = <Map<String, dynamic>>[];
   final vendorServices = <Map<String, dynamic>>[];
   String? published;
   String? assignment;
+  String accountRole = 'vendor';
   Map<String, Object?>? createdListing;
   Map<String, dynamic>? receipt;
+
+  @override
+  Future<Map<String, dynamic>> catalog() async => {
+    'demo': true,
+    'city': 'Laayoune',
+    'cities': ['Laayoune'],
+    'venues': [venue],
+    'categories': categories,
+  };
+
+  @override
+  Future<Map<String, dynamic>> profile() async => {
+    'name': 'Applicant',
+    'role': accountRole,
+    'language': 'en',
+    'city': 'Laayoune',
+  };
 
   @override
   Future<Map<String, dynamic>> adminDashboard() async => {

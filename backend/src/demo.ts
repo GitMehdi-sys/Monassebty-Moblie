@@ -46,12 +46,13 @@ if (!existsSync(directory + '/access.json')) {
   for (const venue of ['demo-1', 'demo-3', 'riad'])
     await calendars.commerce.decide({ id: vendor.id, decision: 'approve', venue });
 }
-const start = Date.parse(today() + 'T12:00:00Z');
+const currentDay = today();
+const start = Date.parse(currentDay + 'T12:00:00Z');
 const future = (days: number) => new Date(start + days * 86400000).toISOString().slice(0, 10);
 const defaults = JSON.parse(await readFile('./data/defaults.json', 'utf8'));
 await writeFile(
   directory + '/defaults.json',
-  JSON.stringify({ ...defaults, date: future(7), saved: ['demo-1'] }),
+  JSON.stringify({ ...defaults, date: currentDay, saved: ['demo-1'] }),
 );
 for (const venue of await calendars.managed(vendor.id)) {
   const file = directory + '/calendars/' + vendor.id + '-' + venue.id + '.json';

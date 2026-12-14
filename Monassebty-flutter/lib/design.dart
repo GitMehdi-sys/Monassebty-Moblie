@@ -219,12 +219,17 @@ Widget screenHeader(
   String label,
   VoidCallback back, {
   String backIcon = 'BackInk',
+  String? backLabel,
   Widget? action,
 }) => Padding(
   padding: const EdgeInsets.fromLTRB(18, 6, 18, 7),
   child: Row(
     children: [
-      roundButton(backIcon == 'CloseInk' ? 'Close' : 'Back', backIcon, back),
+      roundButton(
+        backLabel ?? (backIcon == 'CloseInk' ? 'Close' : 'Back'),
+        backIcon,
+        back,
+      ),
       const SizedBox(width: 7),
       Expanded(child: section(label, size: 17)),
       ?action,

@@ -4,6 +4,7 @@ import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
+import { demoAccount } from '../src/accounts.js';
 import { catalogService } from '../src/catalog/controller.js';
 import { gateway } from '../src/gateway.js';
 import { plannerService } from '../src/planner/controller.js';
@@ -81,6 +82,33 @@ async function setup(t: TestContext) {
   await assign('riad');
   return { ...services, headers: user.headers, other: vendor.headers, user, vendor, assign };
 }
+
+test('restarting the demo makes the pending login match the local credentials', async (t) => {
+  const { app, dir } = await setup(t);
+  const fields = {
+    email: 'pending@demo.example',
+    name: 'Vendor applicant',
+    city: 'Laayoune',
+    language: 'en',
+    accountType: 'vendor',
+    business: 'Palmier Events',
+    phone: '0000000002',
+  } as const;
+  const login = (password: string) => app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/login',
+    payload: { email: fields.email, password },
+  });
+  const original = await demoAccount(dir, { ...fields, password: 'Original demo password' });
+  const oldLogin = await login('Original demo password');
+  assert.equal(oldLogin.statusCode, 200);
+  await demoAccount(dir, { ...fields, password: 'Updated demo password' });
+  assert.equal((await login('Original demo password')).statusCode, 401);
+  const updated = await login('Updated demo password');
+  assert.equal(updated.statusCode, 200);
+  assert.equal(updated.json().profile.id, original.id);
+  assert.equal(updated.json().profile.role, 'pending');
+});
 
 test('gateway health, browser preflight and API protections', async (t) => {
   const { app, catalog } = await setup(t);

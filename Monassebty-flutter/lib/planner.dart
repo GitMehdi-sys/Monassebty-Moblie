@@ -7,6 +7,8 @@ extension _Planner on _ShellState {
   Widget wedding() => screenScroll([
     heading('My wedding', size: 50),
     const SizedBox(height: 10),
+    supporting(tr('Today · {0}', [dateLabel(today)])),
+    const SizedBox(height: 6),
     supporting('Track your plans and the venues you contact.', size: 16),
     const SizedBox(height: 30),
     Surface(

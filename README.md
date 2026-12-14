@@ -10,12 +10,14 @@ Run `cd backend && npm ci && npm run demo`. In another terminal run `cd Monasseb
 
 | Sign in as | Try this |
 | --- | --- |
-| `admin@demo.example` | Open **Profile → Vendor verification**, review the pending application and assign Palmier Events. You can revoke access here too. |
-| `pending@demo.example` | Check the pending status. After approval, sign in again or refresh **Profile → Sync** to see vendor tools. |
-| `vendor@demo.example` | Manage dates for Dar Sakia, Jardin du Sud and Riad Les Orangers in **Profile → Vendor inbox**. |
+| `admin@demo.example` | Open **Requests** in the admin dashboard, review the pending application and assign Palmier Events. You can revoke access here too. |
+| `pending@demo.example` | Open the application status page and tap **Check status** after approval. The vendor dashboard opens when the role changes. |
+| `vendor@demo.example` | The **Vendor dashboard** opens at sign-in. Use **My listings** to manage listings and **Dates & inbox** to publish dates for your venues and read quote requests. |
 | `customer@demo.example` | Open **Find your venue → Dar Sakia → Buy in demo**, choose an available date and simulate payment. See the receipt under **Profile → Test orders**. |
 
 A simulated purchase removes the date from the test calendar. No money moves and no real venue is reserved. The demo uses loopback only, ignores `.env` and stores its accounts and changes in `backend/.demo/` across restarts. Run one backend at a time on the default ports. See [vendor setup](backend/README.md#connecting-a-vendor) to configure the owner for a separate non-demo installation.
+
+Restart `npm run demo` if `logins.json` and the demo accounts are out of sync. The demo uses the passwords in that file. The app displays today's date in Morocco separately from your saved wedding date.
 
 ## Table of contents
 

@@ -688,6 +688,11 @@ const Map<String, (String, String)> _translations = {
     'أضف أو عدّل أو احذف ما تقدمه',
   ),
   'Dates & inbox': ('Dates & messages', 'المواعيد والطلبات'),
+  'Vendor dashboard': ('Tableau de bord prestataire', 'لوحة تحكم مقدم الخدمة'),
+  'Overview': ('Vue d’ensemble', 'نظرة عامة'),
+  'Manage listings': ('Gérer les offres', 'إدارة العروض'),
+  'Today · {0}': ('Aujourd’hui · {0}', 'اليوم · {0}'),
+  '{0} venue requests': ('{0} demandes de devis', '{0} طلب عرض سعر'),
   'Choose a category and add, edit, or delete what you offer.': (
     'Choisissez une catégorie pour ajouter, modifier ou supprimer vos offres.',
     'اختر فئة لإضافة أو تعديل أو حذف خدماتك وقاعاتك.',
