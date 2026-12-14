@@ -3,3 +3,10 @@ dist/
 .env
 data/planners/
 data/quotes/
+data/accounts/
+data/calendars/
+data/vendors.json
+
+.demo/
+data/access.json
+data/orders.json

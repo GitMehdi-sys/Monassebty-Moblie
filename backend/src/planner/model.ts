@@ -1,3 +1,4 @@
+import { today, weddingDate } from '../shared/dates.js';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { Documents, readJson } from '../shared/files.js';
@@ -21,8 +22,13 @@ const defaults = fields.extend({
     .max(500)
     .refine(distinctIds),
 });
-const stored = fields.extend({ tasks: z.array(task).refine(distinctIds) });
+const stored = fields.extend({
+  revision: z.int().nonnegative().default(0),
+  tasks: z.array(task).refine(distinctIds),
+});
 export const replacement = fields.extend({
+  revision: z.int().nonnegative(),
+  date: weddingDate,
   tasks: z.array(z.boolean()).max(500),
   taskIds: z.array(slug).max(500).optional(),
 });
@@ -40,22 +46,31 @@ export class Planners {
   }
 
   private async context() {
-    const [template, venues] = await Promise.all([
+    const [template, venues, categories] = await Promise.all([
       readJson(join(this.directory, 'defaults.json'), defaults),
       callService(this.catalog, '/venues'),
+      callService(this.catalog, '/vendor-categories'),
     ]);
-    const ids = new Set(
-      z
+    const ids = new Set([
+      ...z
         .array(z.object({ id: slug }))
         .parse(venues)
         .map((v) => v.id),
-    );
+      ...z
+        .array(z.object({ listings: z.array(z.object({ id: slug.optional() })).default([]) }))
+        .parse(categories)
+        .flatMap((c) => c.listings.map((item) => item.id).filter((id): id is string => Boolean(id))),
+    ]);
     return { template, ids };
   }
 
   async load(id: string) {
     const { template, ids } = await this.context();
-    const plan = await this.plans.update(id, (current) => current ?? stored.parse(template));
+    const plan = await this.plans.update(
+      id,
+      (current) =>
+        current ?? stored.parse({ ...template, date: template.date < today() ? today() : template.date }),
+    );
     return { plan, template, ids };
   }
 
@@ -75,12 +90,17 @@ export class Planners {
     ) {
       throw new HttpError(409, 'Checklist changed. Reload the planner.');
     }
-    await this.plans.update(id, () =>
-      stored.parse({
+    const result = await this.plans.update(id, (current) => {
+      if (data.revision !== (current?.revision ?? 0)) {
+        throw new HttpError(409, 'Planner changed. Reload the planner.');
+      }
+      return stored.parse({
         ...data,
+        revision: data.revision + 1,
         saved: [...new Set(data.saved)],
         tasks: taskIds.map((id, i) => ({ id, complete: data.tasks[i] })),
-      }),
-    );
+      });
+    });
+    return result.revision;
   }
 }

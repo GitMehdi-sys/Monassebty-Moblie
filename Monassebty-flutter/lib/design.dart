@@ -1,3 +1,7 @@
+import 'calendar.dart';
+import 'strings.dart';
+
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -38,7 +42,7 @@ ThemeData appTheme() => ThemeData(
 );
 
 Text heading(String text, {double size = 46, Color color = ink}) => Text(
-  text,
+  tr(text),
   style: TextStyle(
     fontFamily: 'Instrument Serif',
     fontSize: size,
@@ -49,7 +53,7 @@ Text heading(String text, {double size = 46, Color color = ink}) => Text(
   ),
 );
 Text section(String text, {double size = 21}) => Text(
-  text,
+  tr(text),
   style: TextStyle(
     fontSize: size,
     fontWeight: FontWeight.w700,
@@ -58,12 +62,12 @@ Text section(String text, {double size = 21}) => Text(
   ),
 );
 Text supporting(String text, {double size = 14, TextAlign? align}) => Text(
-  text,
+  tr(text),
   textAlign: align,
   style: TextStyle(color: muted, fontSize: size, height: 1.4, letterSpacing: 0),
 );
 Text eyebrow(String text, {Color color = berry}) => Text(
-  text,
+  tr(text),
   style: TextStyle(
     color: color,
     fontWeight: FontWeight.w700,
@@ -74,6 +78,11 @@ Text eyebrow(String text, {Color color = berry}) => Text(
 
 Widget artIcon(String name, {double size = 22}) => SvgPicture.asset(
   'assets/icons/Icon$name.svg',
+  matchTextDirection: const {
+    'ArrowBerry',
+    'BackInk',
+    'ChevronMuted',
+  }.contains(name),
   width: size,
   height: size,
   excludeFromSemantics: true,
@@ -147,7 +156,7 @@ Widget primary(String label, VoidCallback? action) => SizedBox(
         letterSpacing: 0,
       ),
     ),
-    child: Text(label, textAlign: TextAlign.center),
+    child: Text(tr(label), textAlign: TextAlign.center),
   ),
 );
 
@@ -168,7 +177,7 @@ Widget pill(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         Text(
-          label,
+          tr(label),
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 13,
@@ -189,10 +198,10 @@ Widget roundButton(
   bool outlined = true,
   double size = 48,
 }) => Tooltip(
-  message: label,
+  message: tr(label),
   child: Semantics(
     button: true,
-    label: label,
+    label: tr(label),
     child: Surface(
       color: color,
       radius: size / 2,
@@ -234,7 +243,7 @@ Widget stickyAction(String label, VoidCallback? action, {String? note}) =>
           border: Border(top: BorderSide(color: border)),
         ),
         child: Padding(
-          padding: EdgeInsets.fromLTRB(24, 14, 24, note == null ? 35 : 10),
+          padding: const EdgeInsets.fromLTRB(24, 14, 24, 10),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -324,12 +333,12 @@ Future<String?> askForText(
 }) => showDialog<String>(
   context: context,
   builder: (_) => _TextDialog(
-    title: title,
+    title: tr(title),
     initial: initial,
-    label: label,
+    label: label == null ? null : tr(label),
     inputType: inputType,
     validate: validate,
-    action: action,
+    action: tr(action),
   ),
 );
 
@@ -373,65 +382,75 @@ class _TextDialogState extends State<_TextDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
     title: Text(widget.title),
     content: TextField(
       controller: controller,
       autofocus: true,
       keyboardType: widget.inputType,
-      decoration: InputDecoration(labelText: widget.label, errorText: error),
+      decoration: InputDecoration(
+        labelText: widget.label,
+        errorText: error,
+        errorMaxLines: 3,
+      ),
       onSubmitted: (_) => submit(),
     ),
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
+        child: Text(tr('Cancel')),
       ),
       FilledButton(onPressed: submit, child: Text(widget.action)),
     ],
   );
 }
 
-Future<DateTime?> selectDate(BuildContext context, DateTime? initial) {
-  final today = DateUtils.dateOnly(DateTime.now());
+Future<DateTime?> selectDate(
+  BuildContext context,
+  DateTime? initial, {
+  Set<String>? available,
+}) {
   final lastDate = DateTime(today.year + 20, 12, 31);
-  final selected =
+  var selected =
       initial != null && !initial.isBefore(today) && !initial.isAfter(lastDate)
       ? initial
       : today;
+  if (available != null && !available.contains(dayKey(selected))) {
+    final valid =
+        available
+            .where(
+              (value) =>
+                  value.compareTo(dayKey(today)) >= 0 &&
+                  value.compareTo(dayKey(lastDate)) <= 0,
+            )
+            .toList()
+          ..sort();
+    if (valid.isEmpty) return Future.value();
+    selected = DateTime.parse(valid.first);
+  }
   return showDatePicker(
+    selectableDayPredicate: available == null
+        ? null
+        : (day) => available.contains(dayKey(day)),
     context: context,
+    currentDate: today,
     firstDate: today,
     initialDate: selected,
     lastDate: lastDate,
   );
 }
 
-String dateLabel(DateTime date) {
-  const months = [
-    'January',
-    'February',
-    'March',
-    'April',
-    'May',
-    'June',
-    'July',
-    'August',
-    'September',
-    'October',
-    'November',
-    'December',
-  ];
-  return '${date.day} ${months[date.month - 1]} ${date.year}';
-}
+String dateLabel(DateTime date) =>
+    DateFormat('d MMMM yyyy', language).format(date);
 
 String grouped(int number) => number.toString().replaceAllMapped(
   RegExp(r'\B(?=(\d{3})+(?!\d))'),
   (_) => ',',
 );
 String money(int amount) => '${grouped(amount)} MAD';
-String? nonnegativeInteger(String value) {
-  final number = int.tryParse(value);
-  return number == null || number < 0 || number > 999999999
-      ? 'Enter a whole number from 0 to 999,999,999.'
+String? nonnegativeInteger(String value, {int maximum = 999999999}) {
+  final number = int.tryParse(value, radix: 10);
+  return number == null || number < 0 || number > maximum
+      ? tr('Enter a whole number from 0 to {0}.', [grouped(maximum)])
       : null;
 }

@@ -1,10 +1,21 @@
 # Monasebty
 
-Monasebty is a mobile-first wedding planning and venue marketplace concept for Casablanca, Morocco. It combines vendor discovery, venue filtering and saved venues with a personal wedding checklist, budget tracker, guest planner, and quote-request workflow.
+Monasebty combines a Moroccan venue directory with a wedding checklist, budget tracker, guest planner and private quote inbox. Flutter runs on Android, iOS and web. A TypeScript gateway connects three HTTP services with JSON storage.
 
-The Flutter app runs on Android, iOS and web. Its TypeScript backend uses a Fastify gateway, three HTTP services and local JSON files.
+Laayoune is the default for new users. Search 1,547 distinct places from [Morocco’s HCP 2024 census workbook](https://www.hcp.ma/file/242341/) in Arabic or Latin script. This covers communes and named urban centers. Venues, listings, dates and prices in the demo are fictional.
 
-> Monasebty is a product concept and demo. The venue catalog, prices, ratings, and vendor categories are sample data. The frontend does not send messages or contact vendors.
+## Try the local demo
+
+Run `cd backend && npm ci && npm run demo`. In another terminal run `cd Monassebty-flutter && flutter pub get && flutter run -d chrome`. Choose **Profile → Sign in**. Open the private file `backend/.demo/logins.json` locally for the four generated passwords.
+
+| Sign in as | Try this |
+| --- | --- |
+| `admin@demo.example` | Open **Profile → Vendor verification**, review the pending application and assign Palmier Events. You can revoke access here too. |
+| `pending@demo.example` | Check the pending status. After approval, sign in again or refresh **Profile → Sync** to see vendor tools. |
+| `vendor@demo.example` | Manage dates for Dar Sakia, Jardin du Sud and Riad Les Orangers in **Profile → Vendor inbox**. |
+| `customer@demo.example` | Open **Find your venue → Dar Sakia → Buy in demo**, choose an available date and simulate payment. See the receipt under **Profile → Test orders**. |
+
+A simulated purchase removes the date from the test calendar. No money moves and no real venue is reserved. The demo uses loopback only, ignores `.env` and stores its accounts and changes in `backend/.demo/` across restarts. Run one backend at a time on the default ports. See [vendor setup](backend/README.md#connecting-a-vendor) to configure the owner for a separate non-demo installation.
 
 ## Table of contents
 
@@ -30,9 +41,9 @@ The Flutter app runs on Android, iOS and web. Its TypeScript backend uses a Fast
 
 ### Venue discovery
 
-- Browse featured and all wedding venues in Casablanca.
+- Choose or search for a city in Explore, Filters or Profile. Browse venues in that city.
 - Search venues by name, area, or venue type.
-- Filter by date, guest capacity, and starting price.
+- Filter by vendor-published date, maximum venue capacity and starting price.
 - View venue details, ratings, capacity, gallery images, location, description, and starting price.
 - Save venues and manage a favorites list.
 - Browse catering, photography, and flower categories.
@@ -41,7 +52,8 @@ The Flutter app runs on Android, iOS and web. Its TypeScript backend uses a Fast
 
 - Submit a date, guest count, email, optional message, and selected venue.
 - Validate that guest counts do not exceed venue capacity.
-- Save requests locally and synchronize them with the API.
+- Save a private draft as a guest or for an unconnected venue.
+- Sign in and choose a vendor-published date to deliver a request to the assigned account. The vendor opens Profile → Vendor inbox. Delivery does not reserve the date.
 - Review saved requests and their details from the wedding dashboard.
 
 ### Wedding planning
@@ -57,6 +69,8 @@ The Flutter app runs on Android, iOS and web. Its TypeScript backend uses a Fast
 - Mobile-first layout with a maximum content width of 480 px.
 - Bottom navigation for Explore, Saved, My wedding, and Profile.
 - Responsive narrow-phone behavior.
+- Select English, French or right-to-left Arabic in Profile → Language.
+- Register under Profile, sign in with email and password, edit your name and sync preferences.
 - Material 3 theming.
 - Instrument Serif display typography and DM Sans interface typography.
 - Bundled SVG icons and PNG photographs.
@@ -118,8 +132,8 @@ Monasebty/
 Flutter client and offline cache
          │ JSON over HTTP
          ▼
-Fastify gateway
-  ├── Catalog service ── catalog.json
+Fastify gateway and accounts
+  ├── Catalog service ── catalog.json, access.json and calendars/
   ├── Planner service ── defaults.json and planners/<uuid>.json
   └── Quotes service  ── quotes/<uuid>.json
 ```
@@ -152,7 +166,7 @@ Install Node.js 20.12 or later and npm.
 
 ## Quick start
 
-From the repository root, start the API and services.
+For regular development with checkout disabled and no preconfigured accounts, start the API from the repository root.
 
 ```sh
 cd backend
@@ -244,10 +258,10 @@ The gateway listens on port 8080 by default. Copy `backend/.env.example` to `bac
 
 ## API configuration
 
-All application JSON routes use `/api/v1`. Planner and quote routes require:
+Application routes use `/api/v1`. Register or log in to obtain a session token. Send it on profile, planner, vendor and quote routes in the following header.
 
 ```text
-X-Planner-Id: <installation UUID>
+Authorization: Bearer <token>
 ```
 
 To point the app at the API, use:
@@ -264,6 +278,12 @@ The API URL must be reachable from the device or browser running the app.
 | --- | --- | --- |
 | `GET` | `/health` | API process health check |
 | `GET` | `/ready` | Check service connectivity |
+| `POST` | `/api/v1/auth/register`, `/api/v1/auth/login`, `/api/v1/auth/logout` | Manage accounts and sessions |
+| `GET`, `PUT` | `/api/v1/profile` | Load or edit name, language and city |
+| `GET`, `PUT` | `/api/v1/admin/vendors` | Review vendor applications and access as the sole admin |
+| `GET`, `POST` | `/api/v1/orders` | Read authorized receipts or simulate a customer purchase in demo mode |
+| `GET` | `/api/v1/vendor` | Read assigned venues and private inbox |
+| `PUT` | `/api/v1/vendor/availability` | Publish or remove an available date |
 | `GET` | `/api/v1/catalog` | Retrieve location, venues and vendor categories together |
 | `GET` | `/api/v1/venues` | Search and filter venues |
 | `GET` | `/api/v1/venues/:id` | Get one venue |
@@ -276,6 +296,8 @@ The API URL must be reachable from the device or browser running the app.
 Venue search supports:
 
 ```text
+city=<catalog city>
+date=YYYY-MM-DD
 query=<text>
 capacity=any|small|medium|large
 minPrice=<integer>
@@ -292,6 +314,7 @@ Example planner replacement:
 
 ```json
 {
+  "revision": 0,
   "date": "2027-05-17",
   "saved": ["riad"],
   "tasks": [true, false, false, false],
@@ -312,6 +335,7 @@ Example quote request:
 
 ```json
 {
+  "requestId": "aa9c166d-45d6-4e68-b9d7-31161a38ce82",
   "venue": "riad",
   "date": "2027-05-17",
   "guests": 120,
@@ -320,32 +344,15 @@ Example quote request:
 }
 ```
 
-The API validates request bodies, venue capacity, UUID headers, dates, ranges, and maximum field lengths.
+The API validates request bodies, venue capacity, session credentials, dates, ranges, and maximum field lengths.
 
 ## Offline behavior and data storage
 
-The Flutter app stores a local JSON snapshot with:
+Guest plans stay on the device. Each signed-in account has a separate cache. Existing guest data is never automatically sent to a vendor or copied into an account. Sign in again after closing the app or reloading the browser. The client keeps the session token in memory.
 
-- random `X-Planner-Id` UUID;
-- saved venue IDs;
-- checklist state;
-- budget estimates;
-- guest groups;
-- wedding date;
-- quote requests.
+The app refreshes the catalog on startup, on resume and every 30 seconds while running. It uses the API clock and the Africa/Casablanca calendar for date validation. The bundled `assets/offline.json` supports first launch without the API. A cached availability list can become stale. The backend checks the date again before accepting a quote.
 
-If the API is unavailable:
-
-- saved venues and planning changes remain on the device;
-- existing local requests remain visible;
-- quote submission still confirms locally;
-- planner changes are retried when the API becomes available.
-
-The app refreshes venues, categories, checklist metadata and planner data at startup. Pending local edits are retried against the current checklist by task ID. A clean cache follows server changes. The first offline launch uses `assets/offline.json`.
-
-### Data model
-
-The catalog and initial planner values come from `backend/data/catalog.json` and `backend/data/defaults.json`. The planner and quote services each own a directory of per-installation JSON files. Use one writer per service and keep these directories private.
+When signed in, edits sync to the API. Temporary failures leave changes pending for retry. Profile → Sync checks the connection. If another device saved a newer planner, the app preserves the local edits and offers to reload the server copy with confirmation. A rejected submission is never labeled delivered. Retried quotes use a stable request ID.
 
 ## Testing and quality checks
 
@@ -427,41 +434,34 @@ npm run build
 npm start
 ```
 
-This runs the compiled demo with local JSON storage. Keep the data directory on persistent storage.
+This starts the compiled API with local JSON storage and checkout disabled. Keep the data directory on persistent storage.
 
 ## Security and privacy
 
 Before production use:
 
-- replace planner UUID headers with real user authentication;
-- authorize each planner, quote request, and mutation by account;
 - use HTTPS for the Flutter API URL;
 - restrict `CORS_ORIGINS` to exact deployed origins;
 - restrict access to internal services and private files;
 - add privacy terms, consent, retention, and deletion policies;
 - avoid storing or logging unnecessary email and quote message data;
-- add server-side ownership checks for every planner resource;
 - add monitoring and backup procedures.
 
-The current planner ID is not an authentication credential. Anyone who knows another installation's UUID can potentially read or modify that planner if they call the API directly.
+The gateway resolves private requests from the authenticated account. Internal HTTP services trust the gateway and must remain private. Protect backups, account files and local caches, which can include contact details. The JSON services require one writer per domain.
 
 ## Known demo limitations
 
-- Only two venues are part of the sample directory.
-- Vendor category listings contain no real vendor records.
-- Quote requests are saved, but no email or vendor notification is sent.
-- The app does not confirm vendor availability.
-- A profile is shown as demo UI and has no account system.
-- Language preference is display-only.
-- Remote and local conflict resolution is intentionally simple.
-- There is no password, session, role, or per-user authorization system.
-- There are no analytics, payment, booking, or cancellation flows.
+- The sample directory contains ten venues and three category listings. Most locations have no sample inventory.
+- A vendor must be assigned and publish dates. The app has no connection to external booking calendars.
+- Quotes reach the vendor inbox. There are no outbound emails, push notifications, live payments or binding bookings.
+- Account recovery, email verification and encrypted local planner storage are not implemented.
+- The language setting translates the interface and supplied catalog labels. Additional vendor content needs its own translations.
 
 ## Troubleshooting
 
 ### Flutter cannot connect to the API
 
-Check that:
+Check the following settings.
 
 - the gateway and three services are running and `/ready` responds;
 - the API listens on port `8080`;

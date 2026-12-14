@@ -1,6 +1,7 @@
 part of 'main.dart';
 
 typedef _Category = ({
+  String id,
   String name,
   String description,
   List<Map<String, dynamic>> listings,
@@ -15,23 +16,65 @@ typedef _Category = ({
   _ => ('StarBerry', pink),
 };
 
-Future<void> _showLocation(BuildContext context, Plan plan) => showDialog<void>(
-  context: context,
-  builder: (context) => AlertDialog(
-    title: Text('${plan.city}, ${plan.country}'),
-    content: Text('The sample directory covers ${plan.city}.'),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Done'),
-      ),
-    ],
-  ),
-);
+Future<void> _showLocation(BuildContext context, Plan plan) async {
+  var filter = '';
+  final selected = await showDialog<String>(
+    context: context,
+    builder: (context) => StatefulBuilder(
+      builder: (context, update) {
+        final choices = cityMatches(plan.cities, filter);
+        return AlertDialog(
+          title: Text(tr('Choose a city')),
+          content: SizedBox(
+            width: 340,
+            height: 380,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  decoration: InputDecoration(hintText: tr('Search cities')),
+                  onChanged: (text) => update(() => filter = text.trim()),
+                ),
+                if (choices.isEmpty) supporting('No matching cities'),
+                Expanded(
+                  child: ListView.builder(
+                    key: ValueKey(filter),
+                    itemCount: choices.length,
+                    itemBuilder: (context, i) {
+                      final city = choices[i];
+                      return ListTile(
+                        title: Text(tr(city)),
+                        selected: plan.city == city,
+                        trailing: plan.city == city
+                            ? artIcon('CheckForest')
+                            : null,
+                        onTap: () => Navigator.pop(context, city),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(tr('Cancel')),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+  if (selected != null && selected != plan.city) {
+    plan.updateProfile(location: selected);
+  }
+}
 
 extension _Marketplace on _ShellState {
   List<_Category> get _categories => [
     (
+      id: 'venues',
       name: 'Venues',
       description: '',
       listings: const <Map<String, dynamic>>[],
@@ -40,6 +83,7 @@ extension _Marketplace on _ShellState {
     ),
     for (final category in plan.categories)
       (
+        id: category['id'] as String,
         name: category['name'] as String,
         description: category['description'] as String,
         listings: (category['listings'] as List? ?? [])
@@ -55,13 +99,15 @@ extension _Marketplace on _ShellState {
       'Search venues',
       initial: query,
       label: 'Venue name or area',
+      validate: (value) =>
+          value.length > 200 ? tr('Use at most 200 characters.') : null,
       action: 'Search',
     );
     if (mounted && value != null) browse(search: value);
   }
 
   Widget explore() {
-    final featured = plan.venues.firstOrNull;
+    final featured = filters.results('', plan.localVenues).firstOrNull;
     return ListView(
       padding: const EdgeInsets.fromLTRB(21, 6, 27, 16),
       children: [
@@ -70,17 +116,19 @@ extension _Marketplace on _ShellState {
           children: [
             Flexible(child: heading('Monasebty', size: 35)),
             const SizedBox(width: 8),
-            pill(
-              plan.city,
-              selected: true,
-              padding: 20,
-              onTap: () => _showLocation(context, plan),
+            Flexible(
+              child: pill(
+                tr(plan.city),
+                selected: true,
+                padding: 12,
+                onTap: () => _showLocation(context, plan),
+              ),
             ),
           ],
         ),
         const SizedBox(height: 14),
-        heading('Find your wedding team', size: 36),
-        supporting('Venues and vendors for your day.'),
+        heading('Create your wedding', size: 36),
+        supporting('Search venues and services to build your day.'),
         const SizedBox(height: 6),
         Surface(
           child: Row(
@@ -99,7 +147,9 @@ extension _Marketplace on _ShellState {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               section('What are you looking for?', size: 15),
-                              supporting('${plan.city} · Any date'),
+                              supporting(
+                                '${tr(plan.city)} · ${filters.date == null ? tr("Any date") : dateLabel(filters.date!)}',
+                              ),
                             ],
                           ),
                         ),
@@ -111,7 +161,7 @@ extension _Marketplace on _ShellState {
               IconButton(
                 onPressed: () => open(_Page.filters),
                 icon: artIcon('SlidersBerry', size: 20),
-                tooltip: 'Filters',
+                tooltip: tr('Filters'),
               ),
               const SizedBox(width: 3),
             ],
@@ -155,7 +205,9 @@ extension _Marketplace on _ShellState {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           eyebrow(
-                            'WEDDING VENUES IN ${plan.city.toUpperCase()}',
+                            tr('Wedding venues in {0}', [
+                              tr(plan.city),
+                            ]).toUpperCase(),
                             color: white,
                           ),
                           const SizedBox(height: 3),
@@ -205,7 +257,7 @@ extension _Marketplace on _ShellState {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        item.name,
+                        tr(item.name),
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: ink,
@@ -226,7 +278,7 @@ extension _Marketplace on _ShellState {
             Expanded(child: section('Featured venues', size: 22)),
             TextButton(
               onPressed: () => browse(search: ''),
-              child: const Text('View all'),
+              child: Text(tr('View all')),
             ),
           ],
         ),
@@ -244,7 +296,7 @@ extension _Marketplace on _ShellState {
   }
 
   Widget results() {
-    final listings = filters.results(query, plan.venues);
+    final listings = filters.results(query, plan.localVenues);
     final active =
         filters.capacity != Capacity.any ||
         filters.minimum > 0 ||
@@ -267,7 +319,10 @@ extension _Marketplace on _ShellState {
             heading('Wedding venues', size: 43),
             const SizedBox(height: 4),
             supporting(
-              '${listings.length} ${listings.length == 1 ? 'venue' : 'venues'} in ${plan.city}',
+              tr(
+                listings.length == 1 ? '1 venue in {1}' : '{0} venues in {1}',
+                [listings.length, tr(plan.city)],
+              ),
             ),
             const SizedBox(height: 11),
             Wrap(
@@ -290,7 +345,7 @@ extension _Marketplace on _ShellState {
                 pill(
                   filters.capacity == Capacity.any
                       ? 'Guests'
-                      : '${filters.capacity.label} guests',
+                      : tr('{0} guests', [tr(filters.capacity.label)]),
                   selected: filters.capacity != Capacity.any,
                   onTap: () => open(_Page.filters),
                 ),
@@ -300,7 +355,11 @@ extension _Marketplace on _ShellState {
             ),
             if (filters.date != null) ...[
               gap,
-              supporting('Confirm availability for this date with the venue.'),
+              supporting(
+                plan.catalogOnline
+                    ? 'Only dates published by vendors are shown.'
+                    : 'Offline calendar. Dates will be checked before delivery.',
+              ),
             ],
             const SizedBox(height: 20),
             for (final venue in listings) ...[
@@ -330,14 +389,33 @@ extension _Marketplace on _ShellState {
         .map(plan.venueById)
         .whereType<Venue>()
         .toList();
+    final savedServices = plan.saved
+        .toList()
+        .reversed
+        .map(plan.serviceById)
+        .whereType<VendorService>()
+        .toList();
     return screenScroll([
       heading('Saved venues', size: 48),
       gap,
       supporting('Keep your favourites together as you compare.', size: 16),
       const SizedBox(height: 10),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: pill('Venues · ${listings.length}', selected: true, padding: 23),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          pill(
+            '${tr('Venues')} · ${listings.length}',
+            selected: true,
+            padding: 23,
+          ),
+          if (savedServices.isNotEmpty)
+            pill(
+              '${tr('Services')} · ${savedServices.length}',
+              selected: true,
+              padding: 23,
+            ),
+        ],
       ),
       const SizedBox(height: 22),
       for (final venue in listings) ...[
@@ -348,73 +426,444 @@ extension _Marketplace on _ShellState {
         ),
         const SizedBox(height: 18),
       ],
+      if (savedServices.isNotEmpty) ...[
+        section('Wedding vendors', size: 22),
+        const SizedBox(height: 12),
+        for (final service in savedServices) ...[
+          _VendorCard(
+            service: service,
+            plan: plan,
+            open: () => open(_Page.service, service: service),
+          ),
+          const SizedBox(height: 18),
+        ],
+      ],
       if (listings.isEmpty || listings.length < plan.venues.length) ...[
         const SizedBox(height: 23),
         section(
-          listings.isEmpty ? 'No saved venues yet' : 'Still looking?',
+          listings.isEmpty && savedServices.isEmpty
+              ? 'No saved venues yet'
+              : 'Still looking?',
           size: 22,
         ),
         const SizedBox(height: 4),
-        supporting('Explore more venues around ${plan.city}.'),
+        supporting(tr('Explore more venues around {0}.', [tr(plan.city)])),
         const SizedBox(height: 18),
         primary('Browse venues', () => browse(search: '')),
       ],
     ], top: 20);
   }
 
-  Widget vendors(String? category) {
-    Widget listings(_Category item) {
-      if (item.listings.isEmpty) {
-        return supporting('No sample ${item.name.toLowerCase()} listings yet.');
-      }
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final listing in item.listings) ...[
-            section(listing['name'] as String, size: 17),
-            supporting(listing['description'] as String),
-            gap,
-          ],
-        ],
-      );
-    }
+  Widget vendors(String? category) => _VendorsPage(
+    plan: plan,
+    categories: _categories.skip(1).toList(),
+    initialCategory: category,
+    back: back,
+    openService: (service) => open(_Page.service, service: service),
+  );
+}
 
-    Future<void> viewCategory(_Category item) => showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(item.name),
-        content: SingleChildScrollView(child: listings(item)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Done'),
+class _VendorsPage extends StatefulWidget {
+  const _VendorsPage({
+    required this.plan,
+    required this.categories,
+    required this.initialCategory,
+    required this.back,
+    required this.openService,
+  });
+  final Plan plan;
+  final List<_Category> categories;
+  final String? initialCategory;
+  final VoidCallback back;
+  final ValueChanged<VendorService> openService;
+
+  @override
+  State<_VendorsPage> createState() => _VendorsPageState();
+}
+
+class _VendorsPageState extends State<_VendorsPage> {
+  late String? selected =
+      widget.categories.any((c) => c.name == widget.initialCategory)
+      ? widget.initialCategory
+      : null;
+  bool cityOnly = false;
+
+  @override
+  void didUpdateWidget(covariant _VendorsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialCategory != widget.initialCategory) {
+      selected = widget.categories.any((c) => c.name == widget.initialCategory)
+          ? widget.initialCategory
+          : null;
+    }
+  }
+
+  List<VendorService> _servicesFor(_Category category) {
+    final all = widget.plan.services
+        .where((s) => s.categoryId == category.id)
+        .toList();
+    final filtered = cityOnly
+        ? all.where((s) => s.city == widget.plan.city).toList()
+        : all;
+    return [
+      ...filtered.where((s) => s.city == widget.plan.city),
+      ...filtered.where((s) => s.city != widget.plan.city),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final active = selected == null
+        ? null
+        : widget.categories.where((c) => c.name == selected).firstOrNull;
+    final visible = active == null ? widget.categories : [active];
+    final items = [
+      for (final category in visible)
+        for (final service in _servicesFor(category)) service,
+    ];
+    return Column(
+      children: [
+        screenHeader('Explore', widget.back),
+        Expanded(
+          child: KeyedSubtree(
+            key: ValueKey('$selected-$cityOnly'),
+            child: screenScroll([
+              heading(active?.name ?? 'Wedding vendors', size: 43),
+              const SizedBox(height: 4),
+              supporting(
+                active != null
+                    ? active.description
+                    : 'Find the people who bring your day together.',
+              ),
+              const SizedBox(height: 4),
+              supporting(
+                items.length == 1
+                    ? tr('1 service')
+                    : tr('{0} services', [items.length]),
+              ),
+              const SizedBox(height: 11),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  pill(
+                    'All',
+                    selected: selected == null,
+                    onTap: () => setState(() => selected = null),
+                  ),
+                  for (final item in widget.categories)
+                    pill(
+                      item.name,
+                      selected: selected == item.name,
+                      onTap: () => setState(() => selected = item.name),
+                    ),
+                  pill(
+                    widget.plan.city,
+                    selected: cityOnly,
+                    onTap: () => setState(() => cityOnly = !cityOnly),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              if (active != null && active.listings.isEmpty) ...[
+                section(tr('No listings for {0} yet.', [tr(active.name)])),
+                gap,
+              ] else if (items.isEmpty) ...[
+                section('No matching services'),
+                supporting('Try showing all cities or another category.'),
+                gap,
+                primary('All cities', () => setState(() => cityOnly = false)),
+              ] else
+                for (final service in items) ...[
+                  _VendorCard(
+                    service: service,
+                    plan: widget.plan,
+                    open: () => widget.openService(service),
+                  ),
+                  const SizedBox(height: 18),
+                ],
+            ], top: 1),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _VendorCard extends StatelessWidget {
+  const _VendorCard({
+    required this.service,
+    required this.plan,
+    required this.open,
+  });
+  final VendorService service;
+  final Plan plan;
+  final VoidCallback open;
+
+  String get _photo =>
+      service.photo ??
+      switch (service.categoryId) {
+        'catering' => 'dinner',
+        'photography' => 'garden',
+        _ => 'florals',
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final cityLabel = service.city ?? plan.city;
+    final sub = service.specialty ?? service.categoryName;
+    return Surface(
+      radius: 22,
+      child: Stack(
+        children: [
+          InkWell(
+            onTap: open,
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  photo(
+                    _photo,
+                    width: double.infinity,
+                    height: 126,
+                    radius: 15,
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 6, 8, 3),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(child: heading(service.name, size: 25)),
+                            if (service.rating.isNotEmpty) ...[
+                              const SizedBox(width: 5),
+                              _serviceRating(service, badge: true),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 3),
+                        supporting('${tr(cityLabel)} · ${tr(sub)}'),
+                        if (service.price != null) ...[
+                          const Divider(color: border, height: 8),
+                          Text(
+                            tr('From {0}', [money(service.price!)]),
+                            style: const TextStyle(
+                              color: berry,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          PositionedDirectional(
+            end: 19,
+            top: 14,
+            child: _saveService(service, plan, size: 46),
           ),
         ],
       ),
     );
+  }
+}
+
+Widget _saveHeart({
+  required String tooltip,
+  required bool saved,
+  required VoidCallback onTap,
+  double size = 48,
+  bool outlined = false,
+}) => AnimatedScale(
+  scale: saved ? 1.05 : 1.0,
+  duration: const Duration(milliseconds: 160),
+  curve: Curves.easeOutBack,
+  child: roundButton(
+    tooltip,
+    'HeartBerry',
+    onTap,
+    size: size,
+    color: saved ? pink : white,
+    outlined: outlined && !saved,
+  ),
+);
+
+Widget _saveService(
+  VendorService service,
+  Plan plan, {
+  double size = 48,
+  bool outlined = false,
+}) {
+  final saved = plan.saved.contains(service.id);
+  return _saveHeart(
+    tooltip: saved
+        ? tr('Remove {0} from saved services', [service.name])
+        : tr('Save {0}', [service.name]),
+    saved: saved,
+    onTap: () => plan.toggleSavedId(service.id),
+    size: size,
+    outlined: outlined,
+  );
+}
+
+Widget _serviceRating(VendorService service, {bool badge = false}) => Container(
+  padding: EdgeInsets.symmetric(horizontal: badge ? 7 : 0, vertical: 4),
+  decoration: BoxDecoration(
+    color: badge ? pink : Colors.transparent,
+    borderRadius: BorderRadius.circular(20),
+  ),
+  child: Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      artIcon('StarBerry', size: badge ? 14 : 16),
+      const SizedBox(width: 4),
+      Text(
+        service.rating,
+        style: TextStyle(
+          color: ink,
+          fontSize: badge ? 12 : 14,
+          fontWeight: badge ? FontWeight.w500 : FontWeight.w700,
+        ),
+      ),
+    ],
+  ),
+);
+
+class _VendorDetails extends StatefulWidget {
+  const _VendorDetails({
+    required this.service,
+    required this.plan,
+    required this.back,
+  });
+  final VendorService service;
+  final Plan plan;
+  final VoidCallback back;
+
+  @override
+  State<_VendorDetails> createState() => _VendorDetailsState();
+}
+
+class _VendorDetailsState extends State<_VendorDetails> {
+  String? selection;
+  VendorService get service => widget.service;
+
+  String get _defaultPhoto =>
+      service.photo ??
+      switch (service.categoryId) {
+        'catering' => 'dinner',
+        'photography' => 'garden',
+        _ => 'florals',
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final gallery = service.gallery.isNotEmpty
+        ? service.gallery
+        : [_defaultPhoto];
+    final style = _categoryStyle(service.categoryId);
+    final inPlan =
+        widget.plan.saved.contains(service.id) &&
+        (service.price == null ||
+            widget.plan.budget[service.categoryName] == service.price);
+    final sageCard = service.categoryId == 'flowers';
     return Column(
       children: [
-        screenHeader('Explore', back),
+        screenHeader(
+          'Service details',
+          widget.back,
+          action: _saveService(service, widget.plan, outlined: true),
+        ),
         Expanded(
           child: screenScroll([
-            heading('Wedding vendors', size: 43),
-            const SizedBox(height: 4),
-            supporting('Find the people who bring your day together.'),
-            const SizedBox(height: 23),
-            photo('florals', width: double.infinity, height: 193, radius: 22),
-            const SizedBox(height: 30),
-            for (final item in _categories.skip(1)) ...[
-              menuRow(
-                item.name,
-                item.description,
-                item.icon,
-                item.color,
-                () => viewCategory(item),
+            photo(
+              selection ?? _defaultPhoto,
+              width: double.infinity,
+              height: 234,
+              radius: 22,
+            ),
+            const SizedBox(height: 9),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (index, image) in gallery.indexed)
+                  Semantics(
+                    label: tr('Show service photo {0}', [index + 1]),
+                    button: true,
+                    selected: image == (selection ?? _defaultPhoto),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () => setState(() => selection = image),
+                      child: photo(image, width: 76, height: 48, radius: 10),
+                    ),
+                  ),
+              ],
+            ),
+            const Divider(color: border, height: 27),
+            eyebrow(
+              tr(service.specialty ?? service.categoryName).toUpperCase(),
+            ),
+            const SizedBox(height: 5),
+            heading(service.name, size: 44),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                artIcon('PinBerry', size: 16),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: supporting(tr(service.city ?? widget.plan.city)),
+                ),
+                if (service.rating.isNotEmpty) ...[
+                  _serviceRating(service),
+                  const SizedBox(width: 8),
+                ],
+              ],
+            ),
+            const SizedBox(height: 17),
+            Surface(
+              color: sageCard ? sage : lilac,
+              outlined: false,
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  artIcon(style.$1),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      tr(service.specialty ?? service.categoryDescription),
+                      style: TextStyle(
+                        color: sageCard ? forest : plum,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              gap,
-              if (item.name == category) ...[listings(item), gap],
-            ],
+            ),
+            const SizedBox(height: 20),
+            section('About'),
+            const SizedBox(height: 3),
+            supporting(service.description, size: 16),
           ], top: 8),
+        ),
+        stickyAction(
+          inPlan ? 'Saved in wedding plan' : 'Add to wedding plan',
+          () {
+            widget.plan.addServiceToPlan(service);
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(tr('Added to your wedding plan.'))),
+            );
+          },
+          note: service.price != null
+              ? tr('From {0}', [money(service.price!)])
+              : tr(service.categoryName),
         ),
       ],
     );
@@ -449,13 +898,13 @@ class _VenueCard extends StatelessWidget {
                       const SizedBox(width: 12),
                       Expanded(
                         child: Padding(
-                          padding: const EdgeInsets.only(right: 37),
+                          padding: const EdgeInsetsDirectional.only(end: 37),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               heading(venue.name, size: 25),
                               supporting(
-                                'Up to ${venue.capacity} guests · ${venue.rate}',
+                                '${tr('Up to {0} guests', [venue.capacity])} · ${venue.rate}',
                                 size: 13,
                               ),
                               const SizedBox(height: 5),
@@ -489,7 +938,7 @@ class _VenueCard extends StatelessWidget {
                             ),
                             const SizedBox(height: 3),
                             supporting(
-                              '${venue.area} · Up to ${venue.capacity} guests',
+                              '${tr(venue.area)} · ${tr('Up to {0} guests', [venue.capacity])}',
                             ),
                             const Divider(color: border, height: 8),
                             _venuePrice(venue),
@@ -500,8 +949,8 @@ class _VenueCard extends StatelessWidget {
                   ),
           ),
         ),
-        Positioned(
-          right: compact ? 2 : 19,
+        PositionedDirectional(
+          end: compact ? 2 : 19,
           top: compact ? 6 : 14,
           child: _saveVenue(venue, plan, size: 46),
         ),
@@ -511,7 +960,7 @@ class _VenueCard extends StatelessWidget {
 }
 
 Widget _venuePrice(Venue venue, {double size = 14}) => Text(
-  'From ${money(venue.price)}',
+  tr('From {0}', [money(venue.price)]),
   style: TextStyle(color: berry, fontSize: size, fontWeight: FontWeight.w700),
 );
 
@@ -522,13 +971,14 @@ Widget _saveVenue(
   bool outlined = false,
 }) {
   final saved = plan.saved.contains(venue.id);
-  return roundButton(
-    saved ? 'Remove ${venue.name} from saved venues' : 'Save ${venue.name}',
-    'HeartBerry',
-    () => plan.toggleSaved(venue),
+  return _saveHeart(
+    tooltip: saved
+        ? tr('Remove {0} from saved venues', [venue.name])
+        : tr('Save {0}', [venue.name]),
+    saved: saved,
+    onTap: () => plan.toggleSaved(venue),
     size: size,
-    color: saved ? pink : white,
-    outlined: outlined && !saved,
+    outlined: outlined,
   );
 }
 
@@ -564,7 +1014,8 @@ class _VenueDetails extends StatefulWidget {
   });
   final Venue venue;
   final Plan plan;
-  final VoidCallback back, quote;
+  final VoidCallback back;
+  final ValueChanged<DateTime?> quote;
 
   @override
   State<_VenueDetails> createState() => _VenueDetailsState();
@@ -599,7 +1050,7 @@ class _VenueDetailsState extends State<_VenueDetails> {
               children: [
                 for (final (index, image) in venue.gallery.indexed)
                   Semantics(
-                    label: 'Show venue photo ${index + 1}',
+                    label: tr('Show venue photo {0}', [index + 1]),
                     button: true,
                     selected: image == (selection ?? venue.photo),
                     child: InkWell(
@@ -611,7 +1062,7 @@ class _VenueDetailsState extends State<_VenueDetails> {
               ],
             ),
             const Divider(color: border, height: 27),
-            eyebrow(venue.type.toUpperCase()),
+            eyebrow(tr(venue.type).toUpperCase()),
             const SizedBox(height: 5),
             heading(venue.name, size: 44),
             const SizedBox(height: 8),
@@ -635,7 +1086,7 @@ class _VenueDetailsState extends State<_VenueDetails> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      'Up to ${venue.capacity} guests',
+                      tr('Up to {0} guests', [venue.capacity]),
                       style: TextStyle(
                         color: garden ? forest : plum,
                         fontSize: 16,
@@ -647,6 +1098,34 @@ class _VenueDetailsState extends State<_VenueDetails> {
               ),
             ),
             const SizedBox(height: 20),
+            section('Available dates'),
+            gap,
+            if (venue.availableDates.isEmpty)
+              supporting('No dates published yet.'),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final day in venue.availableDates.take(6))
+                  pill(
+                    dateLabel(DateTime.parse(day)),
+                    onTap: () => widget.quote(DateTime.parse(day)),
+                  ),
+                if (venue.availableDates.length > 6)
+                  TextButton(
+                    onPressed: () async {
+                      final day = await selectDate(
+                        context,
+                        null,
+                        available: venue.availableDates,
+                      );
+                      if (day != null && mounted) widget.quote(day);
+                    },
+                    child: Text(tr('View all')),
+                  ),
+              ],
+            ),
+            gap,
             section('About the venue'),
             const SizedBox(height: 3),
             supporting(venue.description, size: 16),
@@ -654,8 +1133,10 @@ class _VenueDetailsState extends State<_VenueDetails> {
         ),
         stickyAction(
           'Request a quote',
-          widget.quote,
-          note: 'From ${money(venue.price)} · Final price from the venue',
+          () => widget.quote(null),
+          note: venue.connected
+              ? tr('From {0}', [money(venue.price)])
+              : tr('Save a quote draft in your wedding plan.'),
         ),
       ],
     );
@@ -695,11 +1176,11 @@ class _FiltersState extends State<_Filters> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: const Text('Use any date'),
+              child: Text(tr('Use any date')),
             ),
             TextButton(
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('Choose date'),
+              child: Text(tr('Choose date')),
             ),
           ],
         ),
@@ -709,6 +1190,10 @@ class _FiltersState extends State<_Filters> {
         setState(() => date = null);
         return;
       }
+    }
+    if (widget.plan.preferences != null) {
+      await widget.plan.refreshCatalog();
+      if (!mounted) return;
     }
     final value = await selectDate(context, date);
     if (mounted && value != null) setState(() => date = value);
@@ -727,10 +1212,10 @@ class _FiltersState extends State<_Filters> {
         if (error != null) return error;
         final amount = int.parse(value);
         if (min && maximum != null && amount > maximum!) {
-          return 'Enter at most ${money(maximum!)}.';
+          return tr('Enter at most {0}.', [money(maximum!)]);
         }
         if (!min && amount < minimum) {
-          return 'Enter at least ${money(minimum)}.';
+          return tr('Enter at least {0}.', [money(minimum)]);
         }
         return null;
       },
@@ -753,7 +1238,7 @@ class _FiltersState extends State<_Filters> {
       minimum: minimum,
       maximum: maximum,
     );
-    final count = draft.results(widget.query, widget.plan.venues).length;
+    final count = draft.results(widget.query, widget.plan.localVenues).length;
     return Column(
       children: [
         screenHeader('Filters', widget.close, backIcon: 'CloseInk'),
@@ -779,7 +1264,7 @@ class _FiltersState extends State<_Filters> {
               onTap: chooseDate,
             ),
             const SizedBox(height: 24),
-            section('Guest count', size: 20),
+            section('Venue capacity', size: 20),
             const SizedBox(height: 16),
             LayoutBuilder(
               builder: (context, constraints) {
@@ -793,7 +1278,8 @@ class _FiltersState extends State<_Filters> {
                       ),
                     )
                     .toList();
-                if (constraints.maxWidth < 315 ||
+                if (language != "en" ||
+                    constraints.maxWidth < 315 ||
                     MediaQuery.textScalerOf(context).scale(13) > 15) {
                   return Wrap(spacing: 8, runSpacing: 8, children: controls);
                 }
@@ -843,7 +1329,7 @@ class _FiltersState extends State<_Filters> {
           ], top: 11),
         ),
         stickyAction(
-          'Show $count ${count == 1 ? 'venue' : 'venues'}',
+          tr(count == 1 ? 'Show 1 venue' : 'Show {0} venues', [count]),
           () => widget.apply(draft),
         ),
       ],

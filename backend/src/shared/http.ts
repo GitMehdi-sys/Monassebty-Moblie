@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { STATUS_CODES } from 'node:http';
 import Fastify, { type FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -30,8 +31,16 @@ export function plannerId(request: FastifyRequest) {
   return id.data.toLowerCase();
 }
 
-export function server() {
+const localKey = randomBytes(32).toString('hex');
+const serviceKey = () => process.env.INTERNAL_API_KEY || localKey;
+
+export function server(internal = false) {
   const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'info' } });
+  if (internal)
+    app.addHook('onRequest', async (request) => {
+      if (request.url !== '/health' && request.headers['x-service-key'] !== serviceKey())
+        throw new HttpError(403, 'Private service.');
+    });
   app.get('/health', async () => ({ status: 'ok' }));
   app.setErrorHandler((error, request, reply) => {
     const code = (error as { statusCode?: number }).statusCode ?? 500;
@@ -47,17 +56,19 @@ export function server() {
   return app;
 }
 
-type Options = { method?: 'PUT' | 'POST'; id?: string; body?: unknown };
+type Options = { method?: 'PUT' | 'POST' | 'DELETE'; id?: string; body?: unknown; admin?: boolean };
 
 export async function callService(origin: string, path: string, options: Options = {}) {
   try {
     const response = await fetch(new URL(path, origin), {
       method: options.method ?? 'GET',
       headers: {
+        'x-service-key': serviceKey(),
         ...(options.id && { 'x-planner-id': options.id }),
-        ...(options.method && { 'content-type': 'application/json' }),
+        ...(options.admin && { 'x-admin': 'true' }),
+        ...(options.body !== undefined && { 'content-type': 'application/json' }),
       },
-      body: options.method ? JSON.stringify(options.body ?? null) : undefined,
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
       signal: AbortSignal.timeout(4000),
       redirect: 'error',
     });
