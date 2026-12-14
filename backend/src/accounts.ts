@@ -1,4 +1,4 @@
-import { readdir } from 'node:fs/promises';
+import { readdir, rm } from 'node:fs/promises';
 import { assignments, review } from './catalog/commerce.js';
 import { callService } from './shared/http.js';
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
@@ -83,7 +83,7 @@ export function accounts(app: FastifyInstance, directory: string, catalog: strin
   function roleOf(user: Account, grants: Access): Role {
     if (user.id === ownerId) return 'super_admin';
     if (grants.rejected.includes(user.id)) return 'rejected';
-    if (Object.values(grants.owners).includes(user.id)) return 'vendor';
+    if (grants.approved.includes(user.id) || Object.values(grants.owners).includes(user.id)) return 'vendor';
     return user.application ? 'pending' : 'customer';
   }
   function details(user: Account, grants: Access) {
@@ -97,15 +97,37 @@ export function accounts(app: FastifyInstance, directory: string, catalog: strin
     return user;
   }
 
-  async function applicants() {
-    const names = await readdir(join(directory, 'accounts'));
-    const result: Account[] = [];
+  async function listAccounts() {
+    let names: string[];
+    try {
+      names = await readdir(join(directory, 'accounts'));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+      throw error;
+    }
+    const result: Array<{ key: string; user: Account }> = [];
     for (const file of names) {
       if (!/^[0-9a-f]{64}\.json$/.test(file)) continue;
-      const user = await users.read(file.slice(0, -5));
-      if (user?.application && user.id !== ownerId) result.push(user);
+      const key = file.slice(0, -5);
+      const user = await users.read(key);
+      if (user && user.id !== ownerId) result.push({ key, user });
     }
     return result;
+  }
+
+  async function applicants() {
+    return (await listAccounts()).map((entry) => entry.user).filter((user) => Boolean(user.application));
+  }
+
+  async function userSummary() {
+    const [entries, grants] = await Promise.all([listAccounts(), access()]);
+    const counts = { total: entries.length, customer: 0, vendor: 0, pending: 0, rejected: 0 };
+    const list = entries.map(({ user }) => {
+      const info = details(user, grants);
+      if (info.role !== 'super_admin') counts[info.role]++;
+      return info;
+    });
+    return { users: list, summary: counts, owners: grants.owners };
   }
 
   app.get('/api/v1/admin/vendors', async (request) => {
@@ -119,6 +141,51 @@ export function accounts(app: FastifyInstance, directory: string, catalog: strin
     if (!(await applicants()).some((user) => user.id === data.id))
       throw new HttpError(404, 'Vendor application not found.');
     return callService(catalog, '/assignments', { method: 'PUT', body: data });
+  });
+  app.get('/api/v1/admin/users', async (request) => {
+    await allow(request, 'super_admin');
+    const { users: list, summary } = await userSummary();
+    return { users: list, summary };
+  });
+  app.put<{ Params: { id: string } }>('/api/v1/admin/users/:id', async (request) => {
+    await allow(request, 'super_admin');
+    const targetId = input(z.uuid(), request.params.id);
+    if (targetId === ownerId) throw new HttpError(403, 'Cannot modify super admin.');
+    const body = input(
+      z.strictObject({
+        role: z.enum(['customer', 'vendor', 'rejected']).optional(),
+        name: profile.shape.name.optional(),
+        city: profile.shape.city.optional(),
+        language: profile.shape.language.optional(),
+      }),
+      request.body,
+    );
+    const match = (await listAccounts()).find((entry) => entry.user.id === targetId);
+    if (!match) throw new HttpError(404, 'User not found.');
+    if (body.city) await checkCity(body.city);
+    if (body.role) {
+      await callService(catalog, '/user-role', {
+        method: 'PUT',
+        body: { id: targetId, role: body.role },
+      });
+    }
+    const updated = await users.update(match.key, (current) => ({
+      ...current!,
+      ...(body.name !== undefined && { name: body.name }),
+      ...(body.city !== undefined && { city: body.city }),
+      ...(body.language !== undefined && { language: body.language }),
+    }));
+    return publicProfile(updated);
+  });
+  app.delete<{ Params: { id: string } }>('/api/v1/admin/users/:id', async (request) => {
+    await allow(request, 'super_admin');
+    const targetId = input(z.uuid(), request.params.id);
+    if (targetId === ownerId) throw new HttpError(403, 'Cannot delete super admin.');
+    const match = (await listAccounts()).find((entry) => entry.user.id === targetId);
+    if (!match) throw new HttpError(404, 'User not found.');
+    await callService(catalog, '/user-access/' + targetId, { method: 'DELETE' });
+    await rm(join(directory, 'accounts', match.key + '.json'), { force: true });
+    return { ok: true };
   });
   const users = new Documents(join(directory, 'accounts'), account);
   async function authenticate(request: FastifyRequest) {
@@ -188,5 +255,9 @@ export function accounts(app: FastifyInstance, directory: string, catalog: strin
     }));
     return { ok: true };
   });
-  return { allow, accountId: async (request: FastifyRequest) => (await authenticate(request)).user.id };
+  return {
+    allow,
+    userSummary,
+    accountId: async (request: FastifyRequest) => (await authenticate(request)).user.id,
+  };
 }

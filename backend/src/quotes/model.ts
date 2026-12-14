@@ -36,6 +36,22 @@ export class Quotes {
     return (await this.requests.read(id)) ?? [];
   }
 
+  async count() {
+    let files: string[];
+    try {
+      files = await readdir(join(this.directory, 'quotes'));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 0;
+      throw error;
+    }
+    let total = 0;
+    for (const file of files) {
+      if (!file.endsWith('.json') || !z.uuid().safeParse(file.slice(0, -5)).success) continue;
+      total += (await this.list(file.slice(0, -5))).length;
+    }
+    return total;
+  }
+
   async inbox(id: string) {
     const managed = z
       .array(z.object({ id: slug }))

@@ -40,7 +40,10 @@ extension _Account on _ShellState {
     if (mounted && choice != null) plan.updateProfile(locale: choice);
   }
 
-  Future<void> authenticate({bool register = false, bool portal = false}) async {
+  Future<void> authenticate({
+    bool register = false,
+    bool portal = false,
+  }) async {
     final result = await showDialog<Plan>(
       context: context,
       barrierDismissible: false,
@@ -203,7 +206,15 @@ extension _Account on _ShellState {
           padding: const EdgeInsets.all(14),
           child: supporting('Vendor access was declined or revoked.'),
         ),
-      if (plan.role == 'vendor')
+      if (plan.role == 'vendor') ...[
+        menuRow(
+          'My listings',
+          'Add, edit or delete what you sell',
+          'StarBerry',
+          pink,
+          () => open(_Page.vendorListings),
+        ),
+        gap,
         menuRow(
           'Vendor inbox',
           'Manage dates and requests',
@@ -211,6 +222,7 @@ extension _Account on _ShellState {
           sage,
           () => open(_Page.vendor),
         ),
+      ],
     ],
     gap,
     section('Preferences', size: 22),
@@ -394,14 +406,9 @@ class _AuthDialogState extends State<_AuthDialog> {
                         widget.portal ? 'VENDOR PORTAL' : 'ACCOUNT',
                       ),
                     ),
-                    roundButton(
-                      'Close',
-                      'CloseInk',
-                      () {
-                        if (!busy) Navigator.pop(context);
-                      },
-                      size: 40,
-                    ),
+                    roundButton('Close', 'CloseInk', () {
+                      if (!busy) Navigator.pop(context);
+                    }, size: 40),
                   ],
                 ),
                 const SizedBox(height: 6),
@@ -469,7 +476,9 @@ class _AuthDialogState extends State<_AuthDialog> {
                       controller: business,
                       textInputAction: TextInputAction.next,
                       autofillHints: const [AutofillHints.organizationName],
-                      decoration: InputDecoration(labelText: tr('Business name')),
+                      decoration: InputDecoration(
+                        labelText: tr('Business name'),
+                      ),
                       validator: (s) =>
                           s!.trim().length < 2 || s.trim().length > 100
                           ? tr('Check your details.')
@@ -485,9 +494,8 @@ class _AuthDialogState extends State<_AuthDialog> {
                         labelText: tr('Business phone'),
                       ),
                       validator: (s) =>
-                          RegExp(
-                            r'^\+?[0-9](?:[ -]?[0-9]){7,14}$',
-                          ).hasMatch(s!.trim())
+                          RegExp(r'^\+?[0-9](?:[ -]?[0-9]){7,14}$')
+                              .hasMatch(s!.trim())
                           ? null
                           : tr('Check your details.'),
                     ),
@@ -603,17 +611,90 @@ class _AuthDialogState extends State<_AuthDialog> {
 }
 
 class _VendorPage extends StatefulWidget {
-  const _VendorPage({required this.plan, required this.back});
+  const _VendorPage({
+    required this.plan,
+    required this.back,
+    this.initialTab = 0,
+  });
   final Plan plan;
   final VoidCallback back;
+  final int initialTab;
   @override
   State<_VendorPage> createState() => _VendorPageState();
 }
 
 class _VendorPageState extends State<_VendorPage> {
+  late int activeTab = widget.initialTab;
+  String categoryFilter = 'all';
   late Future<Map<String, dynamic>> data = widget.plan.api!.vendor();
   bool busy = false;
-  void refresh() => setState(() => data = widget.plan.api!.vendor());
+  void refresh() => setState(() {
+    data = widget.plan.api!.vendor();
+  });
+
+  Future<void> _openEditor({
+    String initialCategory = 'venues',
+    Map<String, dynamic>? initial,
+    String? id,
+  }) async {
+    final saved = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => _ListingEditorDialog(
+        plan: widget.plan,
+        initialCategory: initialCategory,
+        lockCategory: id != null && initialCategory == 'venues',
+        initial: initial,
+        onSave: (payload) async {
+          if (id == null) {
+            await widget.plan.api!.createVendorListing(payload);
+          } else {
+            await widget.plan.api!.updateVendorListing(id, payload);
+          }
+        },
+      ),
+    );
+    if (saved == true && mounted) {
+      refresh();
+      await widget.plan.refreshCatalog();
+    }
+  }
+
+  Future<void> _deleteListing(String id, String name) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(tr('Delete listing')),
+        content: Text(tr('Delete {0} from the catalog?', [name])),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(tr('Cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(tr('Delete')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => busy = true);
+    try {
+      await widget.plan.api!.deleteVendorListing(id);
+      if (mounted) refresh();
+      await widget.plan.refreshCatalog();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(tr('Could not save listing.'))));
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<void> change(Venue venue, [String? remove]) async {
     if (busy) return;
     final date = remove == null
@@ -636,16 +717,51 @@ class _VendorPageState extends State<_VendorPage> {
     }
   }
 
+  Widget _tabPill(String label, int index) {
+    final active = activeTab == index;
+    return Expanded(
+      child: Surface(
+        color: active ? pink : Colors.transparent,
+        outlined: false,
+        radius: 50,
+        onTap: () => setState(() => activeTab = index),
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
+        child: Text(
+          tr(label),
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+            color: active ? berry : muted,
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Column(
     children: [
       screenHeader(
-        'Vendor inbox',
+        activeTab == 1 ? 'My listings' : 'Vendor inbox',
         widget.back,
         action: IconButton(
           tooltip: tr('Refresh'),
           onPressed: refresh,
           icon: const Icon(Icons.refresh),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(24, 2, 24, 10),
+        child: Surface(
+          radius: 50,
+          padding: const EdgeInsets.all(4),
+          child: Row(
+            children: [
+              _tabPill('Dates & inbox', 0),
+              _tabPill('My listings', 1),
+            ],
+          ),
         ),
       ),
       Expanded(
@@ -662,18 +778,338 @@ class _VendorPageState extends State<_VendorPage> {
                 .cast<Map<String, dynamic>>()
                 .map(Venue.fromJson)
                 .toList();
+            final services = (snapshot.data!['services'] as List? ?? [])
+                .cast<Map<String, dynamic>>();
             final requests = (snapshot.data!['requests'] as List)
                 .cast<Map<String, dynamic>>()
                 .map(QuoteRequest.fromJson)
                 .toList();
+            if (activeTab == 1) {
+              return screenScroll([
+                supporting(
+                  'Choose a category and add, edit, or delete what you offer.',
+                ),
+                gap,
+                primary('Add listing', () => _openEditor()),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    pill(
+                      'All',
+                      selected: categoryFilter == 'all',
+                      onTap: () => setState(() => categoryFilter = 'all'),
+                    ),
+                    pill(
+                      'Venues',
+                      selected: categoryFilter == 'venues',
+                      onTap: () => setState(() => categoryFilter = 'venues'),
+                    ),
+                    for (final cat in widget.plan.categories)
+                      pill(
+                        cat['name'] as String,
+                        selected: categoryFilter == cat['id'],
+                        onTap: () => setState(
+                          () => categoryFilter = cat['id'] as String,
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                if (venues.isEmpty && services.isEmpty)
+                  Surface(
+                    padding: const EdgeInsets.all(16),
+                    child: supporting(
+                      'No listings yet. Tap Add listing to publish your venue or service.',
+                    ),
+                  ),
+                if (categoryFilter == 'all' || categoryFilter == 'venues')
+                  for (final v in venues) ...[
+                    Surface(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          eyebrow(tr('Venues').toUpperCase()),
+                          const SizedBox(height: 4),
+                          section(v.name, size: 18),
+                          supporting(
+                            '${tr(v.city)} · ${money(v.price)} · ${tr('Up to {0} guests', [v.capacity])}',
+                          ),
+                          gap,
+                          Wrap(
+                            spacing: 8,
+                            children: [
+                              OutlinedButton(
+                                onPressed: busy
+                                    ? null
+                                    : () => _openEditor(
+                                        id: v.id,
+                                        initialCategory: 'venues',
+                                        initial: {
+                                          'name': v.name,
+                                          'city': v.city,
+                                          'price': v.price,
+                                          'capacity': v.capacity,
+                                          'type': v.type,
+                                          'description': v.description,
+                                          'photo': v.photo,
+                                        },
+                                      ),
+                                child: Text(tr('Edit')),
+                              ),
+                              TextButton(
+                                onPressed: busy
+                                    ? null
+                                    : () => _deleteListing(v.id, v.name),
+                                child: Text(
+                                  tr('Delete'),
+                                  style: const TextStyle(color: berry),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    gap,
+                  ],
+                for (final entry in services)
+                  if (categoryFilter == 'all' ||
+                      categoryFilter == entry['category']) ...[
+                    () {
+                      final listing = entry['listing'] as Map<String, dynamic>;
+                      final catId = entry['category'] as String;
+                      final catName = entry['categoryName'] as String;
+                      final id = listing['id'] as String;
+                      final priceVal = (listing['price'] as num?)?.toInt();
+                      return Surface(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            eyebrow(tr(catName).toUpperCase()),
+                            const SizedBox(height: 4),
+                            section(listing['name'] as String, size: 18),
+                            supporting(
+                              '${tr((listing['city'] as String?) ?? widget.plan.city)}${priceVal != null ? ' · ${money(priceVal)}' : ''}',
+                            ),
+                            gap,
+                            Wrap(
+                              spacing: 8,
+                              children: [
+                                OutlinedButton(
+                                  onPressed: busy
+                                      ? null
+                                      : () => _openEditor(
+                                          id: id,
+                                          initialCategory: catId,
+                                          initial: {
+                                            'name': listing['name'],
+                                            'city':
+                                                listing['city'] ??
+                                                widget.plan.city,
+                                            'price': priceVal ?? 0,
+                                            'specialty':
+                                                listing['specialty'] ?? '',
+                                            'description':
+                                                listing['description'],
+                                            'photo':
+                                                listing['photo'] ?? 'florals',
+                                          },
+                                        ),
+                                  child: Text(tr('Edit')),
+                                ),
+                                TextButton(
+                                  onPressed: busy
+                                      ? null
+                                      : () => _deleteListing(
+                                          id,
+                                          listing['name'] as String,
+                                        ),
+                                  child: Text(
+                                    tr('Delete'),
+                                    style: const TextStyle(color: berry),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      );
+                    }(),
+                    gap,
+                  ],
+              ], top: 4);
+            }
+            if (activeTab == 1) {
+              return screenScroll([
+                supporting(
+                  'Choose a category and add, edit, or delete what you offer.',
+                ),
+                gap,
+                primary('Add listing', () => _openEditor()),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    pill(
+                      'All',
+                      selected: categoryFilter == 'all',
+                      onTap: () => setState(() => categoryFilter = 'all'),
+                    ),
+                    pill(
+                      'Venues',
+                      selected: categoryFilter == 'venues',
+                      onTap: () => setState(() => categoryFilter = 'venues'),
+                    ),
+                    for (final cat in widget.plan.categories)
+                      pill(
+                        cat['name'] as String,
+                        selected: categoryFilter == cat['id'],
+                        onTap: () => setState(
+                          () => categoryFilter = cat['id'] as String,
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                if (venues.isEmpty && services.isEmpty)
+                  Surface(
+                    padding: const EdgeInsets.all(16),
+                    child: supporting(
+                      'No listings yet. Tap Add listing to publish your venue or service.',
+                    ),
+                  ),
+                if (categoryFilter == 'all' || categoryFilter == 'venues')
+                  for (final v in venues) ...[
+                    Surface(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          eyebrow(tr('Venues').toUpperCase()),
+                          const SizedBox(height: 4),
+                          section(v.name, size: 18),
+                          supporting(
+                            '${tr(v.city)} · ${money(v.price)} · ${tr('Up to {0} guests', [v.capacity])}',
+                          ),
+                          gap,
+                          Wrap(
+                            spacing: 8,
+                            children: [
+                              OutlinedButton(
+                                onPressed: busy
+                                    ? null
+                                    : () => _openEditor(
+                                        id: v.id,
+                                        initialCategory: 'venues',
+                                        initial: {
+                                          'name': v.name,
+                                          'city': v.city,
+                                          'price': v.price,
+                                          'capacity': v.capacity,
+                                          'type': v.type,
+                                          'description': v.description,
+                                          'photo': v.photo,
+                                        },
+                                      ),
+                                child: Text(tr('Edit')),
+                              ),
+                              TextButton(
+                                onPressed: busy
+                                    ? null
+                                    : () => _deleteListing(v.id, v.name),
+                                child: Text(
+                                  tr('Delete'),
+                                  style: const TextStyle(color: berry),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    gap,
+                  ],
+                for (final entry in services)
+                  if (categoryFilter == 'all' ||
+                      categoryFilter == entry['category']) ...[
+                    () {
+                      final listing = entry['listing'] as Map<String, dynamic>;
+                      final catId = entry['category'] as String;
+                      final catName = entry['categoryName'] as String;
+                      final id = listing['id'] as String;
+                      final priceVal = (listing['price'] as num?)?.toInt();
+                      return Surface(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            eyebrow(tr(catName).toUpperCase()),
+                            const SizedBox(height: 4),
+                            section(listing['name'] as String, size: 18),
+                            supporting(
+                              '${tr((listing['city'] as String?) ?? widget.plan.city)}${priceVal != null ? ' · ${money(priceVal)}' : ''}',
+                            ),
+                            gap,
+                            Wrap(
+                              spacing: 8,
+                              children: [
+                                OutlinedButton(
+                                  onPressed: busy
+                                      ? null
+                                      : () => _openEditor(
+                                          id: id,
+                                          initialCategory: catId,
+                                          initial: {
+                                            'name': listing['name'],
+                                            'city':
+                                                listing['city'] ??
+                                                widget.plan.city,
+                                            'price': priceVal ?? 0,
+                                            'specialty':
+                                                listing['specialty'] ?? '',
+                                            'description':
+                                                listing['description'],
+                                            'photo':
+                                                listing['photo'] ?? 'florals',
+                                          },
+                                        ),
+                                  child: Text(tr('Edit')),
+                                ),
+                                TextButton(
+                                  onPressed: busy
+                                      ? null
+                                      : () => _deleteListing(
+                                          id,
+                                          listing['name'] as String,
+                                        ),
+                                  child: Text(
+                                    tr('Delete'),
+                                    style: const TextStyle(color: berry),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      );
+                    }(),
+                    gap,
+                  ],
+              ], top: 4);
+            }
             return screenScroll([
               if (venues.isEmpty) ...[
                 section('No assigned venues'),
                 supporting(
-                  'Share this account ID with the directory administrator to link your venue.',
+                  'Add a venue under My listings to publish dates and receive quote requests.',
                 ),
                 gap,
-                SelectableText(widget.plan.accountId!),
+                primary('My listings', () => setState(() => activeTab = 1)),
               ] else ...[
                 section('Available dates'),
                 gap,
@@ -723,7 +1159,7 @@ class _VendorPageState extends State<_VendorPage> {
                   gap,
                 ],
               ],
-            ]);
+            ], top: 4);
           },
         ),
       ),

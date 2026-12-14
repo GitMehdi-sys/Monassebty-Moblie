@@ -69,6 +69,7 @@ enum _Page {
   guests(2),
   requests(2),
   vendor(3),
+  vendorListings(3),
   admin(3),
   portal(3),
   profile(3);
@@ -240,10 +241,11 @@ class _ShellState extends State<_Shell> {
     _Page.requests => requests(),
     _Page.vendor =>
       plan.role == 'vendor' ? _VendorPage(plan: plan, back: back) : profile(),
-    _Page.admin =>
-      plan.role == 'super_admin'
-          ? _ReviewPage(plan: plan, back: back)
+    _Page.vendorListings =>
+      plan.role == 'vendor'
+          ? _VendorPage(plan: plan, back: back, initialTab: 1)
           : profile(),
+    _Page.admin => profile(),
     _Page.portal => _VendorPortalPage(
       plan: plan,
       back: back,
@@ -259,6 +261,13 @@ class _ShellState extends State<_Shell> {
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: plan,
     builder: (context, _) {
+      if (plan.role == 'super_admin') {
+        return _AdminConsole(
+          plan: plan,
+          onSignOut: signOut,
+          onLanguage: chooseLanguage,
+        );
+      }
       final current = screen;
       final tabIndex = current.page.tab;
       final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;

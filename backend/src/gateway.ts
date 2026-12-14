@@ -18,14 +18,14 @@ export async function gateway(
   await app.register(helmet);
   await app.register(cors, {
     origin: origins.length ? origins : true,
-    methods: ['GET', 'POST', 'PUT'],
+    methods: ['GET', 'POST', 'PUT', 'DELETE'],
   });
   await app.register(rateLimit, { max: 120, timeWindow: '1 minute' });
 
   app.addHook('onSend', async (_, reply) => {
     reply.header('cache-control', 'no-store');
   });
-  const { accountId, allow } = accounts(app, directory, services.catalog, options.ownerId);
+  const { accountId, allow, userSummary } = accounts(app, directory, services.catalog, options.ownerId);
   app.get('/api/v1/orders', async (request) => {
     const user = await allow(request, 'customer', 'vendor');
     return { orders: await callService(services.catalog, '/orders', { id: user.id }) };
@@ -47,13 +47,78 @@ export async function gateway(
       .parse(result);
     return reply.code(201).send(receipt);
   });
+  app.get('/api/v1/admin/dashboard', async (request) => {
+    await allow(request, 'super_admin');
+    const [accountsData, catalogStats, quoteStats] = await Promise.all([
+      userSummary(),
+      callService(services.catalog, '/stats'),
+      callService(services.quotes, '/stats'),
+    ]);
+    return {
+      users: accountsData.summary,
+      owners: accountsData.owners,
+      vendorRequests: accountsData.users.filter((u) => u.application),
+      catalog: catalogStats,
+      quotes: quoteStats,
+    };
+  });
+  app.post('/api/v1/admin/listings', async (request, reply) => {
+    await allow(request, 'super_admin');
+    const created = await callService(services.catalog, '/listings', {
+      method: 'POST',
+      admin: true,
+      body: request.body,
+    });
+    return reply.code(201).send(created);
+  });
+  app.put<{ Params: { id: string } }>('/api/v1/admin/listings/:id', async (request) => {
+    await allow(request, 'super_admin');
+    return callService(services.catalog, '/listings/' + input(slug, request.params.id), {
+      method: 'PUT',
+      admin: true,
+      body: request.body,
+    });
+  });
+  app.delete<{ Params: { id: string } }>('/api/v1/admin/listings/:id', async (request) => {
+    await allow(request, 'super_admin');
+    return callService(services.catalog, '/listings/' + input(slug, request.params.id), {
+      method: 'DELETE',
+      admin: true,
+    });
+  });
+
   app.get('/api/v1/vendor', async (request) => {
     const { id } = await allow(request, 'vendor');
-    const [venues, requests] = await Promise.all([
+    const [venues, servicesList, requests] = await Promise.all([
       callService(services.catalog, '/managed', { id }),
+      callService(services.catalog, '/vendor-services', { id }),
       callService(services.quotes, '/inbox', { id }),
     ]);
-    return { venues, requests };
+    return { venues, services: servicesList, requests };
+  });
+  app.post('/api/v1/vendor/listings', async (request, reply) => {
+    const { id } = await allow(request, 'vendor');
+    const created = await callService(services.catalog, '/listings', {
+      method: 'POST',
+      id,
+      body: request.body,
+    });
+    return reply.code(201).send(created);
+  });
+  app.put<{ Params: { id: string } }>('/api/v1/vendor/listings/:id', async (request) => {
+    const { id } = await allow(request, 'vendor');
+    return callService(services.catalog, '/listings/' + input(slug, request.params.id), {
+      method: 'PUT',
+      id,
+      body: request.body,
+    });
+  });
+  app.delete<{ Params: { id: string } }>('/api/v1/vendor/listings/:id', async (request) => {
+    const { id } = await allow(request, 'vendor');
+    return callService(services.catalog, '/listings/' + input(slug, request.params.id), {
+      method: 'DELETE',
+      id,
+    });
   });
   app.put('/api/v1/vendor/availability', async (request) =>
     callService(services.catalog, '/availability', {

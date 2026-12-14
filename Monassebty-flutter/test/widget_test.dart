@@ -149,23 +149,42 @@ void main() {
     },
   );
 
-  testWidgets('Admin checks a vendor application and assigns a venue', (
-    tester,
-  ) async {
-    final api = _TestInbox(data['venues'][2]);
-    final plan = Plan.fromSnapshot({...data, 'demo': true}, null, api)
-      ..role = 'super_admin';
-    await tester.pumpWidget(MonasebtyApp(plan: plan));
-    await tester.pumpAndSettle();
-    await tap(tester, find.text('Profile'));
-    await tap(tester, find.text('Vendor verification'));
-    expect(find.text('applicant@example.com'), findsOneWidget);
-    await tap(tester, find.text('Approve'));
-    expect(find.text('Dar Sakia'), findsNothing);
-    await tap(tester, find.text('Palmier Events'));
-    await tap(tester, find.widgetWithText(FilledButton, 'Approve').last);
-    expect(api.assignment, 'demo-2');
-  });
+  testWidgets(
+    'Super admin sees only dashboard with graphs, requests, users and catalog management',
+    (tester) async {
+      final api = _TestInbox(data['venues'][2]);
+      final plan = Plan.fromSnapshot({...data, 'demo': true}, null, api)
+        ..role = 'super_admin';
+      await tester.pumpWidget(MonasebtyApp(plan: plan));
+      await tester.pumpAndSettle();
+      expect(find.text('Admin dashboard'), findsOneWidget);
+      expect(find.text('Users by role'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Catalog by category'),
+        150,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      expect(find.text('Catalog by category'), findsOneWidget);
+      expect(find.text('My wedding'), findsNothing);
+      await tap(tester, find.text('Requests'));
+      expect(find.text('applicant@example.com'), findsOneWidget);
+      await tap(tester, find.text('Approve'));
+      expect(find.text('Dar Sakia'), findsNothing);
+      await tap(tester, find.text('Palmier Events'));
+      expect(api.assignment, 'demo-2');
+      await tap(tester, find.text('Users'));
+      expect(find.text('Manage users'), findsOneWidget);
+      expect(find.text('Normal User'), findsOneWidget);
+      await tap(tester, find.text('Manage'));
+      expect(find.text('Manage catalog'), findsOneWidget);
+      expect(find.text('Add listing'), findsOneWidget);
+    },
+  );
 
   testWidgets(
     'Normal customer sees wedding planning Explore without demo checkout or test orders',
@@ -492,6 +511,31 @@ void main() {
       await tap(tester, find.text('Publish date'));
       await tap(tester, find.text('OK'));
       expect(api.published, dayKey(today));
+      await tap(tester, find.text('My listings'));
+      expect(find.text('Add listing'), findsOneWidget);
+      await tap(tester, find.text('Add listing'));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(Dialog),
+          matching: find.text('Flowers'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).at(0), 'Petal Dreams');
+      await tester.enterText(find.byType(TextFormField).at(1), '7500');
+      await tester.enterText(
+        find.byType(TextFormField).last,
+        'Custom floral staging.',
+      );
+      final submitBtn = find.descendant(
+        of: find.byType(Dialog),
+        matching: find.widgetWithText(FilledButton, 'Add listing'),
+      );
+      await tester.ensureVisible(submitBtn);
+      await tester.tap(submitBtn);
+      await tester.pumpAndSettle();
+      expect(api.createdListing?['category'], 'flowers');
+      expect(api.createdListing?['name'], 'Petal Dreams');
     },
   );
 }
@@ -500,9 +544,74 @@ class _TestInbox extends Fake implements MonasebtyApi {
   _TestInbox(this.venue);
   final Map<String, dynamic> venue;
   final inbox = <Map<String, dynamic>>[];
+  final vendorServices = <Map<String, dynamic>>[];
   String? published;
   String? assignment;
+  Map<String, Object?>? createdListing;
   Map<String, dynamic>? receipt;
+
+  @override
+  Future<Map<String, dynamic>> adminDashboard() async => {
+    'users': {
+      'total': 4,
+      'customer': 2,
+      'vendor': 1,
+      'pending': 1,
+      'rejected': 0,
+    },
+    'owners': {'demo-1': 'another'},
+    'vendorRequests': [
+      {
+        'id': 'pending',
+        'role': 'pending',
+        'name': 'Applicant',
+        'email': 'applicant@example.com',
+        'city': 'Laayoune',
+        'application': {'business': 'Test company', 'phone': '0000000002'},
+      },
+    ],
+    'catalog': {
+      'venues': 10,
+      'categories': [
+        {'id': 'catering', 'name': 'Catering', 'count': 4},
+        {'id': 'photography', 'name': 'Photography', 'count': 4},
+        {'id': 'flowers', 'name': 'Flowers', 'count': 4},
+      ],
+      'byCity': [
+        {'city': 'Laayoune', 'count': 6},
+        {'city': 'Casablanca', 'count': 5},
+      ],
+    },
+    'quotes': {'total': 3},
+  };
+
+  @override
+  Future<Map<String, dynamic>> adminUsers() async => {
+    'users': [
+      {
+        'id': 'user-1',
+        'role': 'customer',
+        'name': 'Normal User',
+        'email': 'normal@example.com',
+        'city': 'Casablanca',
+      },
+      {
+        'id': 'pending',
+        'role': 'pending',
+        'name': 'Applicant',
+        'email': 'applicant@example.com',
+        'city': 'Laayoune',
+      },
+    ],
+    'summary': {
+      'total': 2,
+      'customer': 1,
+      'vendor': 0,
+      'pending': 1,
+      'rejected': 0,
+    },
+  };
+
   @override
   Future<Map<String, dynamic>> vendorsForReview() async => {
     'owners': {'demo-1': 'another'},
@@ -517,9 +626,18 @@ class _TestInbox extends Fake implements MonasebtyApi {
       },
     ],
   };
+
   @override
-  Future<void> reviewVendor(String id, {String? venue}) async {
+  Future<void> reviewVendor(String id, {String? venue, bool? approve}) async {
     assignment = venue;
+  }
+
+  @override
+  Future<Map<String, dynamic>> createVendorListing(
+    Map<String, Object?> payload,
+  ) async {
+    createdListing = payload;
+    return {'category': payload['category'], 'item': payload};
   }
 
   @override
@@ -549,6 +667,7 @@ class _TestInbox extends Fake implements MonasebtyApi {
   @override
   Future<Map<String, dynamic>> vendor() async => {
     'venues': [venue],
+    'services': vendorServices,
     'requests': inbox,
   };
   @override

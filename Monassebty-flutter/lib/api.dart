@@ -95,6 +95,17 @@ class MonasebtyApi {
   Future<Map<String, dynamic>> planner() async => await _request('planner');
   Future<Map<String, dynamic>> profile() async => await _request('profile');
   Future<Map<String, dynamic>> vendor() async => await _request('vendor');
+  Future<Map<String, dynamic>> createVendorListing(
+    Map<String, Object?> payload,
+  ) async => await _request('vendor/listings', 'POST', payload);
+  Future<Map<String, dynamic>> updateVendorListing(
+    String id,
+    Map<String, Object?> payload,
+  ) async => await _request('vendor/listings/$id', 'PUT', payload);
+  Future<void> deleteVendorListing(String id) async {
+    await _request('vendor/listings/$id', 'DELETE');
+  }
+
   Future<void> setAvailable(String venue, DateTime date, bool available) async {
     await _request('vendor/availability', 'PUT', {
       'venue': venue,
@@ -103,13 +114,37 @@ class MonasebtyApi {
     });
   }
 
+  Future<Map<String, dynamic>> adminDashboard() async =>
+      await _request('admin/dashboard');
+  Future<Map<String, dynamic>> adminUsers() async =>
+      await _request('admin/users');
+  Future<void> updateAdminUser(String id, {String? role}) async {
+    await _request('admin/users/$id', 'PUT', {'role': ?role});
+  }
+
+  Future<void> deleteAdminUser(String id) async {
+    await _request('admin/users/$id', 'DELETE');
+  }
+
+  Future<Map<String, dynamic>> createAdminListing(
+    Map<String, Object?> payload,
+  ) async => await _request('admin/listings', 'POST', payload);
+  Future<Map<String, dynamic>> updateAdminListing(
+    String id,
+    Map<String, Object?> payload,
+  ) async => await _request('admin/listings/$id', 'PUT', payload);
+  Future<void> deleteAdminListing(String id) async {
+    await _request('admin/listings/$id', 'DELETE');
+  }
+
   Future<Map<String, dynamic>> vendorsForReview() async =>
       await _request('admin/vendors');
-  Future<void> reviewVendor(String id, {String? venue}) async {
+  Future<void> reviewVendor(String id, {String? venue, bool? approve}) async {
+    final allow = approve ?? (venue != null);
     await _request('admin/vendors', 'PUT', {
       'id': id,
-      'decision': venue == null ? 'reject' : 'approve',
-      'venue': ?venue,
+      'decision': allow ? 'approve' : 'reject',
+      if (allow && venue != null) 'venue': venue,
     });
   }
 

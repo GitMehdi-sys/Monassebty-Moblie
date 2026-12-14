@@ -425,3 +425,215 @@ test('demo checkout enforces the customer role, current price, availability and 
     409,
   );
 });
+
+test('RBAC isolates super_admin dashboard/users/catalog and vendor category listings', async (t) => {
+  const initial = await setup(t);
+  const { dir, user } = initial;
+  await initial.close();
+  const { app, close } = await start(dir, user.id);
+  t.after(close);
+  const admin = user.headers;
+  const register = async (fields: object) =>
+    (
+      await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/register',
+        payload: { ...user.payload, email: randomUUID() + '@example.com', ...fields },
+      })
+    ).json();
+  const buyer = await register({ name: 'Normal Buyer' });
+  const applicant = await register({
+    name: 'Flower Vendor',
+    accountType: 'vendor',
+    business: 'Petal Co',
+    phone: '+212600000001',
+  });
+  const customerHeaders = { authorization: 'Bearer ' + buyer.token };
+  const vendorHeaders = { authorization: 'Bearer ' + applicant.token };
+
+  // Customers and pending vendors cannot access admin or vendor listing routes.
+  for (const h of [customerHeaders, vendorHeaders]) {
+    assert.equal((await app.inject({ url: '/api/v1/admin/dashboard', headers: h })).statusCode, 403);
+    assert.equal((await app.inject({ url: '/api/v1/admin/users', headers: h })).statusCode, 403);
+    assert.equal(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/api/v1/vendor/listings',
+          headers: h,
+          payload: {
+            category: 'flowers',
+            name: 'Blocked',
+            city: 'Casablanca',
+            price: 5000,
+            description: 'Should be forbidden',
+          },
+        })
+      ).statusCode,
+      403,
+    );
+  }
+
+  // Super admin approves vendor account without pre-assigning an existing venue.
+  assert.equal(
+    (
+      await app.inject({
+        method: 'PUT',
+        url: '/api/v1/admin/vendors',
+        headers: admin,
+        payload: { id: applicant.profile.id, decision: 'approve' },
+      })
+    ).statusCode,
+    200,
+  );
+  assert.equal((await app.inject({ url: '/api/v1/profile', headers: vendorHeaders })).json().role, 'vendor');
+
+  // Approved vendor creates, updates, and deletes their own Flowers listing and Venue.
+  const createdFlower = await app.inject({
+    method: 'POST',
+    url: '/api/v1/vendor/listings',
+    headers: vendorHeaders,
+    payload: {
+      category: 'flowers',
+      name: 'Roses Atlas',
+      city: 'Casablanca',
+      specialty: 'Bridal bouquets',
+      price: 7000,
+      description: 'Fresh roses and table decor.',
+    },
+  });
+  assert.equal(createdFlower.statusCode, 201);
+  const flowerId = createdFlower.json().item.id;
+
+  const createdVenue = await app.inject({
+    method: 'POST',
+    url: '/api/v1/vendor/listings',
+    headers: vendorHeaders,
+    payload: {
+      category: 'venues',
+      name: 'Villa Jasmine',
+      city: 'Casablanca',
+      capacity: 150,
+      price: 19000,
+      description: 'Private villa venue.',
+    },
+  });
+  assert.equal(createdVenue.statusCode, 201);
+  const venueId = createdVenue.json().item.id;
+
+  // Vendor sees their own listings and cannot modify another vendor's venue ('riad').
+  const mine = (await app.inject({ url: '/api/v1/vendor', headers: vendorHeaders })).json();
+  assert.equal(mine.services.length, 1);
+  assert.equal(mine.venues.some((v: { id: string }) => v.id === venueId), true);
+  assert.equal(
+    (
+      await app.inject({
+        method: 'PUT',
+        url: '/api/v1/vendor/listings/riad',
+        headers: vendorHeaders,
+        payload: {
+          category: 'venues',
+          name: 'Hijack',
+          city: 'Casablanca',
+          capacity: 100,
+          price: 1000,
+          description: 'Unauthorized edit',
+        },
+      })
+    ).statusCode,
+    403,
+  );
+
+  // Vendor updates their Flowers listing into Catering and deletes their Venue.
+  assert.equal(
+    (
+      await app.inject({
+        method: 'PUT',
+        url: '/api/v1/vendor/listings/' + flowerId,
+        headers: vendorHeaders,
+        payload: {
+          category: 'catering',
+          name: 'Atlas Feast',
+          city: 'Rabat',
+          price: 15000,
+          description: 'Updated catering package.',
+        },
+      })
+    ).statusCode,
+    200,
+  );
+  assert.equal(
+    (
+      await app.inject({
+        method: 'DELETE',
+        url: '/api/v1/vendor/listings/' + venueId,
+        headers: vendorHeaders,
+      })
+    ).statusCode,
+    200,
+  );
+
+  // Super admin checks dashboard graphs data, creates/deletes any listing, and manages/deletes users.
+  const dash = (await app.inject({ url: '/api/v1/admin/dashboard', headers: admin })).json();
+  assert.ok(dash.users.total >= 3);
+  assert.ok(dash.catalog.venues >= 1);
+  assert.ok(dash.catalog.categories.length >= 3);
+
+  const adminListing = await app.inject({
+    method: 'POST',
+    url: '/api/v1/admin/listings',
+    headers: admin,
+    payload: {
+      category: 'photography',
+      name: 'Admin Studio',
+      city: 'Fes',
+      price: 9000,
+      description: 'Managed by admin',
+    },
+  });
+  assert.equal(adminListing.statusCode, 201);
+  assert.equal(
+    (
+      await app.inject({
+        method: 'DELETE',
+        url: '/api/v1/admin/listings/' + adminListing.json().item.id,
+        headers: admin,
+      })
+    ).statusCode,
+    200,
+  );
+
+  // Super admin changes buyer role and deletes buyer user; cannot delete self.
+  assert.equal(
+    (
+      await app.inject({
+        method: 'PUT',
+        url: '/api/v1/admin/users/' + buyer.profile.id,
+        headers: admin,
+        payload: { role: 'rejected' },
+      })
+    ).statusCode,
+    200,
+  );
+  assert.equal((await app.inject({ url: '/api/v1/profile', headers: customerHeaders })).json().role, 'rejected');
+  assert.equal(
+    (
+      await app.inject({
+        method: 'DELETE',
+        url: '/api/v1/admin/users/' + buyer.profile.id,
+        headers: admin,
+      })
+    ).statusCode,
+    200,
+  );
+  assert.equal(
+    (
+      await app.inject({
+        method: 'DELETE',
+        url: '/api/v1/admin/users/' + user.id,
+        headers: admin,
+      })
+    ).statusCode,
+    403,
+  );
+});

@@ -1,5 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import { weddingDate } from '../shared/dates.js';
-import { join } from 'node:path';
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { readJson } from '../shared/files.js';
 import { distinctIds, slug } from '../shared/http.js';
@@ -45,6 +47,42 @@ const catalog = z
   );
 export type Venue = z.infer<typeof venue>;
 export type Category = z.infer<typeof category>;
+export type Catalog = z.infer<typeof catalog>;
+
+export const listingInput = z
+  .strictObject({
+    category: slug,
+    name: z.string().trim().min(1).max(100),
+    city: z.string().trim().min(1).max(80),
+    area: z.string().trim().min(1).max(80).optional(),
+    type: z.string().trim().min(1).max(80).optional(),
+    capacity: z.int().min(1).max(50000).optional(),
+    specialty: z.string().trim().min(1).max(80).optional(),
+    price: z.int().min(0).max(2_000_000_000),
+    description: z.string().trim().min(1).max(2000),
+    photo: slug.optional(),
+  })
+  .refine((data) => data.category !== 'venues' || data.capacity !== undefined, {
+    message: 'Venue capacity is required.',
+    path: ['capacity'],
+  });
+
+export function loadCatalog(directory: string) {
+  return readJson(join(directory, 'catalog.json'), catalog);
+}
+
+export async function saveCatalog(directory: string, data: Catalog) {
+  const valid = catalog.parse(data);
+  const path = join(directory, 'catalog.json');
+  await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+  const tmp = `${path}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(tmp, JSON.stringify(valid, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
+    await rename(tmp, path);
+  } finally {
+    await rm(tmp, { force: true });
+  }
+}
 
 const price = z.string().regex(/^\d+$/).transform(Number).pipe(z.int().nonnegative());
 export const filters = z
@@ -57,10 +95,6 @@ export const filters = z
     maxPrice: price.optional(),
   })
   .refine((q) => q.minPrice === undefined || q.maxPrice === undefined || q.minPrice <= q.maxPrice);
-
-export function loadCatalog(directory: string) {
-  return readJson(join(directory, 'catalog.json'), catalog);
-}
 
 export function search(venues: (Venue & { availableDates: string[] })[], query: z.infer<typeof filters>) {
   const terms = query.query?.toLowerCase().split(/\s+/) ?? [];

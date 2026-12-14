@@ -56,7 +56,7 @@ export function server(internal = false) {
   return app;
 }
 
-type Options = { method?: 'PUT' | 'POST'; id?: string; body?: unknown };
+type Options = { method?: 'PUT' | 'POST' | 'DELETE'; id?: string; body?: unknown; admin?: boolean };
 
 export async function callService(origin: string, path: string, options: Options = {}) {
   try {
@@ -65,9 +65,10 @@ export async function callService(origin: string, path: string, options: Options
       headers: {
         'x-service-key': serviceKey(),
         ...(options.id && { 'x-planner-id': options.id }),
-        ...(options.method && { 'content-type': 'application/json' }),
+        ...(options.admin && { 'x-admin': 'true' }),
+        ...(options.body !== undefined && { 'content-type': 'application/json' }),
       },
-      body: options.method ? JSON.stringify(options.body ?? null) : undefined,
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
       signal: AbortSignal.timeout(4000),
       redirect: 'error',
     });

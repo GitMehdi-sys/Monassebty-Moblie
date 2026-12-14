@@ -1,9 +1,9 @@
-import { review, purchase } from './commerce.js';
+import { review, purchase, userRoleChange } from './commerce.js';
 import { z } from 'zod';
 import { Calendars } from './calendar.js';
 import { weddingDate } from '../shared/dates.js';
 import { slug, plannerId, HttpError, input, server } from '../shared/http.js';
-import { filters, loadCatalog, search } from './model.js';
+import { filters, listingInput, loadCatalog, search } from './model.js';
 import { byName } from './view.js';
 
 export function catalogService(directory: string) {
@@ -25,6 +25,36 @@ export function catalogService(directory: string) {
       .map(({ vendor, buyer, ...details }) => details);
   });
   app.get('/managed', async (request) => calendars.managed(plannerId(request)));
+  app.get('/vendor-services', async (request) => calendars.commerce.vendorServices(plannerId(request)));
+  app.post('/listings', async (request, reply) => {
+    const isAdmin = request.headers['x-admin'] === 'true';
+    const actor = isAdmin ? undefined : plannerId(request);
+    const created = await calendars.commerce.createListing(actor, isAdmin, input(listingInput, request.body));
+    return reply.code(201).send(created);
+  });
+  app.put<{ Params: { id: string } }>('/listings/:id', async (request) => {
+    const isAdmin = request.headers['x-admin'] === 'true';
+    const actor = isAdmin ? undefined : plannerId(request);
+    return calendars.commerce.updateListing(
+      input(slug, request.params.id),
+      actor,
+      isAdmin,
+      input(listingInput, request.body),
+    );
+  });
+  app.delete<{ Params: { id: string } }>('/listings/:id', async (request) => {
+    const isAdmin = request.headers['x-admin'] === 'true';
+    const actor = isAdmin ? undefined : plannerId(request);
+    return calendars.commerce.deleteListing(input(slug, request.params.id), actor, isAdmin);
+  });
+  app.put('/user-role', async (request) => {
+    const data = input(userRoleChange, request.body);
+    return calendars.commerce.setUserRole(data.id, data.role);
+  });
+  app.delete<{ Params: { id: string } }>('/user-access/:id', async (request) =>
+    calendars.commerce.removeUser(input(z.uuid(), request.params.id)),
+  );
+  app.get('/stats', async () => calendars.commerce.stats());
   app.put('/availability', async (request) => {
     const { venue, date, available } = input(
       z.object({ venue: slug, date: weddingDate, available: z.boolean() }),
