@@ -1,5 +1,4 @@
 // Isolated test environment. The optional LAN preview only exposes the UI and gateway routes. Never modify the normal data directory.
-import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { demoAccount } from './accounts.js';
@@ -10,15 +9,15 @@ const directory = './.demo';
 await mkdir(directory, { recursive: true, mode: 0o700 });
 await copyFile('./data/catalog.json', directory + '/catalog.json');
 const path = directory + '/logins.json';
-const credentials = (label: string) => ({
+const credentials = (label: string, password: string) => ({
   email: label + '@demo.example',
-  password: randomBytes(15).toString('base64url'),
+  password,
 });
 const generate = () => ({
-  admin: credentials('admin'),
-  customer: credentials('customer'),
-  vendor: credentials('vendor'),
-  pending: credentials('pending'),
+  admin: credentials('admin', 'admin12345'),
+  customer: credentials('customer', 'customer12'),
+  vendor: credentials('vendor', 'vendor1234'),
+  pending: credentials('pending', 'pending123'),
 });
 if (!existsSync(path))
   await writeFile(path, JSON.stringify(generate(), null, 2) + '\n', { flag: 'wx', mode: 0o600 });
