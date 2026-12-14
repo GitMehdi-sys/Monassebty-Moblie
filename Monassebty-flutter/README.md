@@ -30,7 +30,7 @@ The Casablanca listings, prices, and ratings are Figma sample content. The app s
 
 ## API connection
 
-Start the API and database using the instructions in [`../backend/README.md`](../backend/README.md). The Flutter client uses `http://localhost:8080/api/v1` on web and `http://10.0.2.2:8080/api/v1` on the Android emulator. Override this for a device or deployed server:
+Start the gateway and services using the instructions in [`../backend/README.md`](../backend/README.md). The Flutter client uses `http://localhost:8080/api/v1` on web and `http://10.0.2.2:8080/api/v1` on the Android emulator. Override this for a device or deployed server:
 
 ```sh
 flutter run --dart-define=API_BASE_URL=https://your-api.example.com/api/v1

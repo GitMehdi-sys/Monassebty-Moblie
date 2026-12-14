@@ -1,55 +1,86 @@
 # Monasebty API
 
-TypeScript REST API for the Flutter wedding marketplace and planner. It uses Fastify, PostgreSQL, and Prisma. It persists the app's Casablanca venue catalog, planner date, saved venues, checklist, budget, guest groups, and quote requests. Vendor category metadata is available; actual vendor listings are empty in the current Flutter concept.
-
-## Run locally
-
-Requirements: Node.js 20+, npm, and Docker Compose.
+Run the Fastify gateway and three HTTP services with Node.js 20.12+ and npm. From the repository root, run
 
 ```sh
 cd backend
-cp .env.example .env
-docker compose up -d postgres
-npm install
-npm run db:generate
-npm run db:migrate
-npm run db:seed
+npm ci
 npm run dev
 ```
 
-The API listens on `http://localhost:8080`. `GET /health` checks process health. Database migrations are committed under `prisma/migrations`; use `npm run db:migrate` in deployed environments. Configure `DATABASE_URL`, `HOST`, `PORT`, and comma-separated `CORS_ORIGINS` in the deployment environment. Use a managed PostgreSQL database and a strong unique password outside local development.
+The default gateway is at `http://localhost:8080`. Check `GET /health` for process liveness and `GET /ready` for connectivity to all three services. To use compiled JavaScript, run `npm run build` then `npm start`. Use `npm test` for integration tests with temporary data and ephemeral ports.
 
-## Flutter client
+## Service boundaries
 
-The client sets `X-Planner-Id` to a locally generated UUID on planner and quote routes. Its configured default URLs cover web and the Android emulator; pass `--dart-define=API_BASE_URL=https://host/api/v1` for other devices or deployment. Existing planner data loads from the API when reachable. Mutations sync to PostgreSQL, and shared preferences continue to provide offline storage.
+| SERVICE | Default port | Responsibilities |
+| --- | --- | --- |
+| gateway | 8080 | Public API, CORS, Helmet, rate limiting, planner and quote aggregation |
+| catalog | 8081 | Venue search, venue details, vendor categories |
+| planner | 8082 | Planner defaults, checklist, budget, guests, saved venues |
+| quotes | 8083 | Quote validation and history |
 
-Planner IDs are anonymous installation identifiers, not authentication. Anyone who obtains an ID can read or change that plan. Add real identity and authorization before using this API for private production accounts. Quote requests are recorded in the backend; this demo does not email vendors or establish venue availability. Quote request email addresses are personal data, so deploy with appropriate access controls, retention, and privacy terms.
+Each domain has a model for data and business logic, a controller for HTTP routes and a view for JSON presentation. Planner and quotes check venue references over the catalog HTTP API. The gateway only forwards requests to explicitly registered routes. Internal routes omit the public `/api/v1` prefix.
 
-## API
+By default `SERVICE=all` starts all four listeners in one process. To run them independently, build once and run each command in a separate terminal from `backend/`.
 
-All JSON routes are under `/api/v1`.
+```sh
+SERVICE=catalog npm start
+SERVICE=planner npm start
+SERVICE=quotes npm start
+SERVICE=gateway npm start
+```
+
+Copy `.env.example` to `.env` to override defaults. Existing environment variables take precedence. Set `HOST` and `PORT` for the gateway. Internal listeners use `INTERNAL_HOST` (loopback by default) and the corresponding `*_PORT`. For separate machines set `CATALOG_URL`, `PLANNER_URL` and `QUOTES_URL` to their reachable HTTP origins. Keep internal ports private. Use a comma-separated list of exact browser origins in `CORS_ORIGINS`. An empty list permits all origins for development.
+
+## JSON data
+
+Paths are relative to `DATA_DIR` (default `./data`). Copy both sample JSON files to a custom directory before using it.
+
+- Edit `catalog.json` to change location, venues, prices, capacities, photo names and vendor categories. Each category accepts optional `listings` with `name` and `description` strings. Use unique IDs with letters, digits, underscores or hyphens. Photo names refer to bundled Flutter PNGs without extensions.
+- Edit `defaults.json` to change the starting date, saved venues, budget and groups for new planners. Keep at least one task. Checklist labels, order and membership apply to existing plans too. Keep task IDs stable to preserve progress. The optional task with ID `date` is marked complete when the user sets a date.
+- The services validate these files on each request. Flutter refreshes its snapshot on launch. Run `npm run offline` to regenerate the bundled first-launch sample from the two tracked JSON files before rebuilding Flutter.
+- The services create `planners/<uuid>.json` and `quotes/<uuid>.json` on demand. Keep user data outside version control. The default runtime folders are ignored. Each write uses a temporary file and atomic rename. Malformed documents are preserved and requests fail until the data is repaired.
+
+Use one writer process per domain and data directory. This temporary file store assumes a local filesystem and small datasets. There is no automatic import of previous PostgreSQL data. Keep a backup of any previous database if you need those records.
+
+## Public API
+
+All application paths below use `/api/v1`. Send an installation UUID as `X-Planner-Id` for planner and quote calls. The ID provides no authentication. Anyone who knows it can read and change the plan. Quote requests contain personal data and do not contact vendors. Use test data only.
 
 | Method and path | Purpose |
 | --- | --- |
-| `GET /venues` | List sample venues; supports `query`, `capacity=any\|small\|medium\|large`, `minPrice`, and `maxPrice`. |
-| `GET /venues/:id` | Venue details. |
-| `GET /vendor-categories` | Catering, photography, and flower categories. |
-| `GET /planner` | Load or initialize a plan. Requires `X-Planner-Id`. |
-| `PUT /planner` | Replace planner date, saved venue IDs, checklist booleans, budget map, and guest group map. Requires `X-Planner-Id`. |
-| `GET /quote-requests` | List that planner's quote requests. Requires `X-Planner-Id`. |
-| `POST /quote-requests` | Record a quote request. Requires `X-Planner-Id`; body: `{ "venue": "riad", "date": "2027-05-17", "guests": 120, "email": "you@example.com", "message": "" }`. |
-| `GET /health` | Process liveness. |
+| `GET /catalog` | Return city, country, venues and categories with vendor listings. |
+| `GET /venues` | Search by `query`, `capacity=any\|small\|medium\|large`, `minPrice` and `maxPrice`. |
+| `GET /venues/:id` | Fetch a venue. |
+| `GET /vendor-categories` | List categories by name. |
+| `GET /planner` | Initialize or load the plan with `checklist` metadata and quote `requests`. |
+| `PUT /planner` | Replace date, saved IDs, tasks, budget and groups. Quotes are independent. |
+| `GET /quote-requests` | List the planner's requests, most recent first. |
+| `POST /quote-requests` | Record a request after checking capacity. Returns 201. |
 
-`PUT /planner` example:
+Example planner update for the supplied checklist
 
 ```json
 {
   "date": "2027-05-17",
   "saved": ["riad"],
   "tasks": [true, false, false, false],
-  "budget": { "Venue": 30000, "Catering": 35000, "Photography": 10000 },
-  "groups": { "Family": 80, "Friends": 50, "Other guests": 20 }
+  "taskIds": ["date", "venue", "guests", "photographer"],
+  "budget": { "Venue": 30000, "Catering": 35000 },
+  "groups": { "Family": 80, "Friends": 50 }
 }
 ```
 
-Inputs are validated, quote guest counts are checked against venue capacity, requests are rate-limited, and unexpected errors do not expose server details.
+Use IDs from `checklist` alongside the completion flags. Older clients can omit `taskIds` and submit flags in current checklist order. Refresh the planner if the task set changes.
+
+Example quote submission
+
+```json
+{
+  "venue": "riad",
+  "date": "2027-05-17",
+  "guests": 120,
+  "email": "couple@example.com",
+  "message": "Please include dinner."
+}
+```

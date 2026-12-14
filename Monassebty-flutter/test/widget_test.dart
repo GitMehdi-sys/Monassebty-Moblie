@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,7 +9,11 @@ import 'package:monasebty/model.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  late Map<String, dynamic> data;
   setUpAll(() async {
+    data = jsonDecode(
+      await rootBundle.loadString('assets/offline.json'),
+    ) as Map<String, dynamic>;
     final display = FontLoader('Instrument Serif')
       ..addFont(rootBundle.load('assets/fonts/InstrumentSerif-Regular.ttf'));
     final body = FontLoader('DM Sans')
@@ -23,7 +29,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final plan = Plan(null);
+    final plan = Plan.fromSnapshot(data);
     await tester.pumpWidget(MonasebtyApp(plan: plan));
     await tester.pumpAndSettle();
     return plan;
@@ -98,6 +104,46 @@ void main() {
     await tester.enterText(find.byType(TextField), '60');
     await tap(tester, find.text('Save'));
     expect(find.text('160 guests'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('custom categories, empty directory and a single task', (
+    tester,
+  ) async {
+    final plan = Plan.fromSnapshot({
+      ...data,
+      'city': 'Rabat',
+      'venues': [],
+      'categories': [
+        {
+          'id': 'music',
+          'name': 'Music',
+          'description': 'Live music',
+          'listings': [
+            {'name': 'Jazz Duo', 'description': 'Live jazz'},
+          ],
+        },
+      ],
+      'tasks': [false],
+      'checklist': [
+        {'id': 'music', 'title': 'Book a band', 'subtitle': 'Choose a song'},
+      ],
+    });
+    await tester.pumpWidget(MonasebtyApp(plan: plan));
+    await tester.pumpAndSettle();
+    expect(find.text('Rabat'), findsOneWidget);
+    await tester.drag(find.byType(ListView), const Offset(0, -400));
+    await tester.pumpAndSettle();
+    expect(find.text('No venues available yet.'), findsOneWidget);
+    await tap(tester, find.text('Music'));
+    expect(find.text('Live music'), findsOneWidget);
+    expect(find.text('Jazz Duo'), findsOneWidget);
+    await tap(tester, find.text('Saved'));
+    expect(find.text('Venues · 0'), findsOneWidget);
+    await tap(tester, find.text('My wedding'));
+    await tap(tester, find.text('Checklist'));
+    await tap(tester, find.text('Book a band'));
+    expect(find.text('1 of 1 tasks complete'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

@@ -10,36 +10,37 @@ class MonasebtyApi {
   static const _configuredUrl = String.fromEnvironment('API_BASE_URL');
   static String get baseUrl => _configuredUrl.isNotEmpty
       ? _configuredUrl
-      : (kIsWeb ? 'http://localhost:8080/api/v1' : 'http://10.0.2.2:8080/api/v1');
+      : (kIsWeb || defaultTargetPlatform != TargetPlatform.android
+            ? 'http://localhost:8080/api/v1'
+            : 'http://10.0.2.2:8080/api/v1');
 
   Map<String, String> get _headers => {
     'content-type': 'application/json',
     'x-planner-id': plannerId,
   };
 
-  Future<Map<String, dynamic>> loadPlanner() async {
+  Future<Map<String, dynamic>> _get(String path) async {
     final response = await http
-        .get(Uri.parse('$baseUrl/planner'), headers: _headers)
+        .get(Uri.parse('$baseUrl/$path'), headers: _headers)
         .timeout(const Duration(seconds: 8));
     if (response.statusCode != 200) {
-      throw StateError('Planner API returned ${response.statusCode}.');
+      throw StateError('$path returned ${response.statusCode}.');
     }
-    return jsonDecode(response.body) as Map<String, dynamic>;
+    return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
   }
 
-  Future<List<Map<String, dynamic>>> loadVenues() async {
-    final response = await http
-        .get(Uri.parse('$baseUrl/venues'), headers: _headers)
-        .timeout(const Duration(seconds: 8));
-    if (response.statusCode != 200) {
-      throw StateError('Venue API returned ${response.statusCode}.');
-    }
-    return (jsonDecode(response.body) as List).cast<Map<String, dynamic>>();
+  Future<Map<String, dynamic>> loadSnapshot() async {
+    final data = await Future.wait([_get('catalog'), _get('planner')]);
+    return {...data.first, ...data.last};
   }
 
   Future<void> savePlanner(Map<String, Object?> snapshot) async {
     final response = await http
-        .put(Uri.parse('$baseUrl/planner'), headers: _headers, body: jsonEncode(snapshot))
+        .put(
+          Uri.parse('$baseUrl/planner'),
+          headers: _headers,
+          body: jsonEncode(snapshot),
+        )
         .timeout(const Duration(seconds: 8));
     if (response.statusCode != 200) {
       throw StateError('Planner API returned ${response.statusCode}.');
@@ -48,7 +49,11 @@ class MonasebtyApi {
 
   Future<Map<String, dynamic>> createQuote(Map<String, Object> quote) async {
     final response = await http
-        .post(Uri.parse('$baseUrl/quote-requests'), headers: _headers, body: jsonEncode(quote))
+        .post(
+          Uri.parse('$baseUrl/quote-requests'),
+          headers: _headers,
+          body: jsonEncode(quote),
+        )
         .timeout(const Duration(seconds: 8));
     if (response.statusCode != 201) {
       throw StateError('Quote API returned ${response.statusCode}.');

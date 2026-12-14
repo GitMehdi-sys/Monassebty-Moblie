@@ -119,6 +119,7 @@ class _ShellState extends State<_Shell> {
     _Page.explore => explore(),
     _Page.results => results(),
     _Page.filters => _Filters(
+      plan: plan,
       initial: filters,
       query: query,
       close: back,

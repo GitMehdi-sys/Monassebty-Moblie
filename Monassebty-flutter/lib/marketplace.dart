@@ -1,41 +1,25 @@
 part of 'main.dart';
 
-const _categories = [
-  (
-    label: 'Venues',
-    full: 'Venues',
-    description: '',
-    icon: 'ArchInk',
-    color: pink,
-  ),
-  (
-    label: 'Catering',
-    full: 'Catering',
-    description: 'Menus and service',
-    icon: 'UtensilsInk',
-    color: peach,
-  ),
-  (
-    label: 'Photos',
-    full: 'Photography',
-    description: 'Photo and video',
-    icon: 'CameraInk',
-    color: lilac,
-  ),
-  (
-    label: 'Flowers',
-    full: 'Flowers',
-    description: 'Bouquets and décor',
-    icon: 'FlowerInk',
-    color: sage,
-  ),
-];
+typedef _Category = ({
+  String name,
+  String description,
+  List<Map<String, dynamic>> listings,
+  String icon,
+  Color color,
+});
 
-Future<void> _showLocation(BuildContext context) => showDialog<void>(
+(String, Color) _categoryStyle(String id) => switch (id) {
+  'catering' => ('UtensilsInk', peach),
+  'photography' => ('CameraInk', lilac),
+  'flowers' => ('FlowerInk', sage),
+  _ => ('StarBerry', pink),
+};
+
+Future<void> _showLocation(BuildContext context, Plan plan) => showDialog<void>(
   context: context,
   builder: (context) => AlertDialog(
-    title: const Text('Casablanca, Morocco'),
-    content: const Text('The sample directory covers Casablanca.'),
+    title: Text('${plan.city}, ${plan.country}'),
+    content: Text('The sample directory covers ${plan.city}.'),
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
@@ -46,6 +30,25 @@ Future<void> _showLocation(BuildContext context) => showDialog<void>(
 );
 
 extension _Marketplace on _ShellState {
+  List<_Category> get _categories => [
+    (
+      name: 'Venues',
+      description: '',
+      listings: const <Map<String, dynamic>>[],
+      icon: 'ArchInk',
+      color: pink,
+    ),
+    for (final category in plan.categories)
+      (
+        name: category['name'] as String,
+        description: category['description'] as String,
+        listings: (category['listings'] as List? ?? [])
+            .cast<Map<String, dynamic>>(),
+        icon: _categoryStyle(category['id'] as String).$1,
+        color: _categoryStyle(category['id'] as String).$2,
+      ),
+  ];
+
   Future<void> searchVenues() async {
     final value = await askForText(
       context,
@@ -58,7 +61,7 @@ extension _Marketplace on _ShellState {
   }
 
   Widget explore() {
-    final featured = venues.first;
+    final featured = plan.venues.firstOrNull;
     return ListView(
       padding: const EdgeInsets.fromLTRB(21, 6, 27, 16),
       children: [
@@ -68,10 +71,10 @@ extension _Marketplace on _ShellState {
             Flexible(child: heading('Monasebty', size: 35)),
             const SizedBox(width: 8),
             pill(
-              'Casablanca',
+              plan.city,
               selected: true,
               padding: 20,
-              onTap: () => _showLocation(context),
+              onTap: () => _showLocation(context, plan),
             ),
           ],
         ),
@@ -96,7 +99,7 @@ extension _Marketplace on _ShellState {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               section('What are you looking for?', size: 15),
-                              supporting('Casablanca · Any date'),
+                              supporting('${plan.city} · Any date'),
                             ],
                           ),
                         ),
@@ -151,7 +154,10 @@ extension _Marketplace on _ShellState {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          eyebrow('WEDDING VENUES IN CASABLANCA', color: white),
+                          eyebrow(
+                            'WEDDING VENUES IN ${plan.city.toUpperCase()}',
+                            color: white,
+                          ),
                           const SizedBox(height: 3),
                           heading('Find your venue', size: 38, color: white),
                         ],
@@ -173,43 +179,46 @@ extension _Marketplace on _ShellState {
         const SizedBox(height: 24),
         section('Browse by category'),
         const SizedBox(height: 8),
-        Row(
-          children: _categories
-              .map(
-                (item) => Expanded(
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(16),
-                    onTap: item.label == 'Venues'
-                        ? () => browse(search: '')
-                        : () => open(_Page.vendors, category: item.full),
-                    child: Column(
-                      children: [
-                        Container(
-                          width: 48,
-                          height: 44,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: item.color,
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: artIcon(item.icon, size: 22),
+        LayoutBuilder(
+          builder: (context, constraints) => Wrap(
+            runSpacing: 12,
+            children: _categories.indexed.map((entry) {
+              final (index, item) = entry;
+              return SizedBox(
+                width: constraints.maxWidth / 4,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: index == 0
+                      ? () => browse(search: '')
+                      : () => open(_Page.vendors, category: item.name),
+                  child: Column(
+                    children: [
+                      Container(
+                        width: 48,
+                        height: 44,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: item.color,
+                          borderRadius: BorderRadius.circular(16),
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          item.label,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: ink,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                          ),
+                        child: artIcon(item.icon, size: 22),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        item.name,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: ink,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
-              )
-              .toList(),
+              );
+            }).toList(),
+          ),
         ),
         const SizedBox(height: 18),
         Row(
@@ -221,18 +230,21 @@ extension _Marketplace on _ShellState {
             ),
           ],
         ),
-        _VenueCard(
-          venue: featured,
-          plan: plan,
-          compact: true,
-          open: () => open(_Page.venue, venue: featured),
-        ),
+        if (featured == null)
+          supporting('No venues available yet.')
+        else
+          _VenueCard(
+            venue: featured,
+            plan: plan,
+            compact: true,
+            open: () => open(_Page.venue, venue: featured),
+          ),
       ],
     );
   }
 
   Widget results() {
-    final listings = filters.results(query);
+    final listings = filters.results(query, plan.venues);
     final active =
         filters.capacity != Capacity.any ||
         filters.minimum > 0 ||
@@ -255,7 +267,7 @@ extension _Marketplace on _ShellState {
             heading('Wedding venues', size: 43),
             const SizedBox(height: 4),
             supporting(
-              '${listings.length} ${listings.length == 1 ? 'venue' : 'venues'} in Casablanca',
+              '${listings.length} ${listings.length == 1 ? 'venue' : 'venues'} in ${plan.city}',
             ),
             const SizedBox(height: 11),
             Wrap(
@@ -263,9 +275,9 @@ extension _Marketplace on _ShellState {
               runSpacing: 8,
               children: [
                 pill(
-                  'Casablanca',
+                  plan.city,
                   selected: true,
-                  onTap: () => _showLocation(context),
+                  onTap: () => _showLocation(context, plan),
                 ),
                 if (filters.capacity == Capacity.any || filters.date != null)
                   pill(
@@ -315,7 +327,8 @@ extension _Marketplace on _ShellState {
     final listings = plan.saved
         .toList()
         .reversed
-        .map((id) => venues.firstWhere((venue) => venue.id == id))
+        .map(plan.venueById)
+        .whereType<Venue>()
         .toList();
     return screenScroll([
       heading('Saved venues', size: 48),
@@ -335,14 +348,14 @@ extension _Marketplace on _ShellState {
         ),
         const SizedBox(height: 18),
       ],
-      if (listings.length < venues.length) ...[
+      if (listings.isEmpty || listings.length < plan.venues.length) ...[
         const SizedBox(height: 23),
         section(
           listings.isEmpty ? 'No saved venues yet' : 'Still looking?',
           size: 22,
         ),
         const SizedBox(height: 4),
-        supporting('Explore more venues around Casablanca.'),
+        supporting('Explore more venues around ${plan.city}.'),
         const SizedBox(height: 18),
         primary('Browse venues', () => browse(search: '')),
       ],
@@ -350,13 +363,27 @@ extension _Marketplace on _ShellState {
   }
 
   Widget vendors(String? category) {
-    Future<void> viewCategory(String name) => showDialog<void>(
+    Widget listings(_Category item) {
+      if (item.listings.isEmpty) {
+        return supporting('No sample ${item.name.toLowerCase()} listings yet.');
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final listing in item.listings) ...[
+            section(listing['name'] as String, size: 17),
+            supporting(listing['description'] as String),
+            gap,
+          ],
+        ],
+      );
+    }
+
+    Future<void> viewCategory(_Category item) => showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(name),
-        content: const Text(
-          'There are no sample listings in this category yet.',
-        ),
+        title: Text(item.name),
+        content: SingleChildScrollView(child: listings(item)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
@@ -378,19 +405,14 @@ extension _Marketplace on _ShellState {
             const SizedBox(height: 30),
             for (final item in _categories.skip(1)) ...[
               menuRow(
-                item.full,
+                item.name,
                 item.description,
                 item.icon,
                 item.color,
-                () => viewCategory(item.full),
+                () => viewCategory(item),
               ),
               gap,
-              if (item.full == category) ...[
-                supporting(
-                  'No sample ${item.full.toLowerCase()} listings yet.',
-                ),
-                gap,
-              ],
+              if (item.name == category) ...[listings(item), gap],
             ],
           ], top: 8),
         ),
@@ -554,7 +576,7 @@ class _VenueDetailsState extends State<_VenueDetails> {
 
   @override
   Widget build(BuildContext context) {
-    final garden = venue.id == 'riad';
+    final garden = venue.photo == 'garden';
     return Column(
       children: [
         screenHeader(
@@ -597,11 +619,7 @@ class _VenueDetailsState extends State<_VenueDetails> {
               children: [
                 artIcon('PinBerry', size: 16),
                 const SizedBox(width: 6),
-                Expanded(
-                  child: supporting(
-                    garden ? 'Casablanca, Morocco' : 'Ain Diab, Casablanca',
-                  ),
-                ),
+                Expanded(child: supporting(venue.area)),
                 _rating(venue),
                 const SizedBox(width: 8),
               ],
@@ -646,11 +664,13 @@ class _VenueDetailsState extends State<_VenueDetails> {
 
 class _Filters extends StatefulWidget {
   const _Filters({
+    required this.plan,
     required this.initial,
     required this.query,
     required this.close,
     required this.apply,
   });
+  final Plan plan;
   final VenueFilters initial;
   final String query;
   final VoidCallback close;
@@ -733,7 +753,7 @@ class _FiltersState extends State<_Filters> {
       minimum: minimum,
       maximum: maximum,
     );
-    final count = draft.results(widget.query).length;
+    final count = draft.results(widget.query, widget.plan.venues).length;
     return Column(
       children: [
         screenHeader('Filters', widget.close, backIcon: 'CloseInk'),
@@ -747,9 +767,9 @@ class _FiltersState extends State<_Filters> {
             gap,
             labeledControl(
               'CITY',
-              'Casablanca',
+              widget.plan.city,
               icon: 'PinBerry',
-              onTap: () => _showLocation(context),
+              onTap: () => _showLocation(context, widget.plan),
             ),
             gap,
             labeledControl(

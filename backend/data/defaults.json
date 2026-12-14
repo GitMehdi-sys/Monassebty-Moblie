@@ -1,0 +1,12 @@
+{
+  "date": "2027-05-17",
+  "saved": ["riad"],
+  "tasks": [
+    { "id": "date", "title": "Set the wedding date", "subtitle": "", "complete": true },
+    { "id": "venue", "title": "Choose a venue", "subtitle": "Compare your saved venues", "complete": false },
+    { "id": "guests", "title": "Confirm the guest list", "subtitle": "Review your guest count", "complete": false },
+    { "id": "photographer", "title": "Book a photographer", "subtitle": "Browse wedding vendors", "complete": false }
+  ],
+  "budget": { "Venue": 30000, "Catering": 35000, "Photography": 10000 },
+  "groups": { "Family": 80, "Friends": 50, "Other guests": 20 }
+}
