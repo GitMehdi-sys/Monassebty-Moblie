@@ -16,7 +16,504 @@ class _ChartEntry {
   final String? filterKey;
 }
 
-class _BarChartCard extends StatelessWidget {
+void _drawDashedLine(
+  Canvas canvas,
+  Offset start,
+  Offset end,
+  Paint paint, {
+  double dash = 5,
+  double gap = 4,
+}) {
+  final total = (end - start).distance;
+  if (total <= 0) return;
+  final dir = (end - start) / total;
+  double pos = 0;
+  while (pos < total) {
+    final segEnd = math.min(pos + dash, total);
+    canvas.drawLine(start + dir * pos, start + dir * segEnd, paint);
+    pos += dash + gap;
+  }
+}
+
+int _chartNiceMax(int peak) {
+  if (peak <= 3) return math.max(3, peak);
+  if (peak <= 8) return peak + (peak.isOdd ? 1 : 0);
+  final step = math.pow(10, (math.log(peak) / math.ln10).floor()).toInt();
+  final unit = math.max(1, step ~/ 2);
+  return ((peak + unit - 1) ~/ unit) * unit;
+}
+
+class _ChartHeader extends StatelessWidget {
+  const _ChartHeader({required this.title, required this.subtitle, this.badge});
+  final String title;
+  final String subtitle;
+  final Widget? badge;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            section(title, size: 19),
+            const SizedBox(height: 2),
+            supporting(subtitle, size: 13),
+          ],
+        ),
+      ),
+      if (badge != null) ...[const SizedBox(width: 8), badge!],
+    ],
+  );
+}
+
+class _ChartInspectBar extends StatelessWidget {
+  const _ChartInspectBar({
+    required this.entries,
+    required this.selectedIndex,
+    required this.emptyHint,
+    this.onTapEntry,
+  });
+  final List<_ChartEntry> entries;
+  final int? selectedIndex;
+  final String emptyHint;
+  final ValueChanged<_ChartEntry>? onTapEntry;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = entries.fold<int>(0, (sum, e) => sum + e.value);
+    final selected =
+        selectedIndex != null &&
+            selectedIndex! >= 0 &&
+            selectedIndex! < entries.length
+        ? entries[selectedIndex!]
+        : null;
+    if (selected == null) {
+      return Row(
+        children: [
+          Icon(Icons.touch_app_rounded, size: 14, color: muted),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              tr(emptyHint),
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: muted,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    final share = total == 0 ? 0 : ((selected.value / total) * 100).round();
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: selected.color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: selected.color.withValues(alpha: 0.28)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 9,
+            height: 9,
+            decoration: BoxDecoration(
+              color: selected.color,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '${tr(selected.label)} · ${selected.value} ($share%)',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: ink,
+              ),
+            ),
+          ),
+          if (onTapEntry != null)
+            InkWell(
+              borderRadius: BorderRadius.circular(999),
+              onTap: () => onTapEntry!(selected),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: selected.color,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      tr('Open filter'),
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: white,
+                      ),
+                    ),
+                    const SizedBox(width: 3),
+                    const Icon(
+                      Icons.arrow_forward_rounded,
+                      size: 13,
+                      color: white,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DonutChartCard extends StatefulWidget {
+  const _DonutChartCard({
+    required this.title,
+    required this.subtitle,
+    required this.entries,
+    this.onTapEntry,
+  });
+  final String title;
+  final String subtitle;
+  final List<_ChartEntry> entries;
+  final ValueChanged<_ChartEntry>? onTapEntry;
+
+  @override
+  State<_DonutChartCard> createState() => _DonutChartCardState();
+}
+
+class _DonutChartCardState extends State<_DonutChartCard> {
+  int? _selected;
+
+  void _handleRingTap(Offset pos, double diameter) {
+    final total = widget.entries.fold<int>(0, (s, e) => s + e.value);
+    if (total <= 0) return;
+    final center = Offset(diameter / 2, diameter / 2);
+    final delta = pos - center;
+    final dist = delta.distance;
+    if (dist < diameter * 0.24 || dist > diameter * 0.52) return;
+    var angle = math.atan2(delta.dy, delta.dx) + math.pi / 2;
+    if (angle < 0) angle += math.pi * 2;
+    double cursor = 0;
+    for (int i = 0; i < widget.entries.length; i++) {
+      final value = widget.entries[i].value;
+      if (value <= 0) continue;
+      final sweep = (value / total) * math.pi * 2;
+      if (angle >= cursor && angle <= cursor + sweep) {
+        setState(() => _selected = _selected == i ? null : i);
+        return;
+      }
+      cursor += sweep;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final total = widget.entries.fold<int>(0, (s, e) => s + e.value);
+    final selected =
+        _selected != null &&
+            _selected! >= 0 &&
+            _selected! < widget.entries.length
+        ? widget.entries[_selected!]
+        : null;
+    final centerCount = selected?.value ?? total;
+    final centerLabel = selected == null ? tr('Total') : tr(selected.label);
+    final centerShare = selected == null || total == 0
+        ? null
+        : '${((selected.value / total) * 100).round()}%';
+
+    return Surface(
+      radius: 24,
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _ChartHeader(
+            title: widget.title,
+            subtitle: widget.subtitle,
+            badge: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: pink,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                '$total ${tr('Total').toLowerCase()}',
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: berry,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final sideBySide = constraints.maxWidth >= 330;
+              final donut = TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: 1),
+                duration: const Duration(milliseconds: 620),
+                curve: Curves.easeOutCubic,
+                builder: (context, progress, _) => GestureDetector(
+                  onTapDown: (d) => _handleRingTap(d.localPosition, 160),
+                  child: SizedBox(
+                    width: 160,
+                    height: 160,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        CustomPaint(
+                          size: const Size(160, 160),
+                          painter: _DonutPainter(
+                            entries: widget.entries,
+                            progress: progress,
+                            selectedIndex: _selected,
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 26),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                '${(centerCount * progress).round()}',
+                                style: TextStyle(
+                                  fontSize: 28,
+                                  fontWeight: FontWeight.w800,
+                                  height: 1,
+                                  color: selected?.color ?? ink,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                centerShare == null
+                                    ? centerLabel
+                                    : '$centerLabel · $centerShare',
+                                maxLines: 2,
+                                textAlign: TextAlign.center,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+
+              final legend = Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (i, entry) in widget.entries.indexed)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 7),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () {
+                          if (_selected == i && widget.onTapEntry != null) {
+                            widget.onTapEntry!(entry);
+                          } else {
+                            setState(() => _selected = i);
+                          }
+                        },
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 11,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _selected == i
+                                ? entry.color.withValues(alpha: 0.11)
+                                : paper,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: _selected == i
+                                  ? entry.color.withValues(alpha: 0.55)
+                                  : border,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 10,
+                                height: 10,
+                                decoration: BoxDecoration(
+                                  color: entry.color,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  tr(entry.label),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: _selected == i
+                                        ? FontWeight.w700
+                                        : FontWeight.w600,
+                                    color: ink,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                '${entry.value}',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  color: ink,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                total == 0
+                                    ? '0%'
+                                    : '${((entry.value / total) * 100).round()}%',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              );
+
+              if (sideBySide) {
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    donut,
+                    const SizedBox(width: 16),
+                    Expanded(child: legend),
+                  ],
+                );
+              }
+              return Column(
+                children: [
+                  Center(child: donut),
+                  const SizedBox(height: 16),
+                  legend,
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 12),
+          _ChartInspectBar(
+            entries: widget.entries,
+            selectedIndex: _selected,
+            emptyHint: 'Tap a segment to inspect',
+            onTapEntry: widget.onTapEntry,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DonutPainter extends CustomPainter {
+  const _DonutPainter({
+    required this.entries,
+    required this.progress,
+    this.selectedIndex,
+  });
+  final List<_ChartEntry> entries;
+  final double progress;
+  final int? selectedIndex;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final baseStroke = 21.0;
+    final radius = (math.min(size.width, size.height) - baseStroke) / 2 - 4;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..color = pink
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = baseStroke,
+    );
+
+    final total = entries.fold<int>(0, (s, e) => s + e.value);
+    if (total <= 0) return;
+
+    final positiveCount = entries.where((e) => e.value > 0).length;
+    final gap = positiveCount > 1 ? 0.065 : 0.0;
+    final usable = (math.pi * 2 - gap * positiveCount) * progress;
+    var startAngle = -math.pi / 2;
+
+    for (int i = 0; i < entries.length; i++) {
+      final entry = entries[i];
+      if (entry.value <= 0) continue;
+      final rawSweep = (entry.value / total) * usable;
+      final sweep = math.max(0.02, rawSweep);
+      final isSelected = selectedIndex == i;
+
+      if (isSelected) {
+        canvas.drawArc(
+          Rect.fromCircle(center: center, radius: radius + 1.5),
+          startAngle,
+          sweep,
+          false,
+          Paint()
+            ..color = entry.color.withValues(alpha: 0.22)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = baseStroke + 9
+            ..strokeCap = StrokeCap.round,
+        );
+      }
+
+      canvas.drawArc(
+        rect,
+        startAngle,
+        sweep,
+        false,
+        Paint()
+          ..color = entry.color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = isSelected ? baseStroke + 3 : baseStroke
+          ..strokeCap = positiveCount > 1 ? StrokeCap.round : StrokeCap.butt,
+      );
+      startAngle += sweep + gap * progress;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DonutPainter oldDelegate) =>
+      oldDelegate.entries != entries ||
+      oldDelegate.progress != progress ||
+      oldDelegate.selectedIndex != selectedIndex;
+}
+
+class _BarChartCard extends StatefulWidget {
   const _BarChartCard({
     required this.title,
     required this.subtitle,
@@ -29,96 +526,156 @@ class _BarChartCard extends StatelessWidget {
   final ValueChanged<_ChartEntry>? onTapEntry;
 
   @override
+  State<_BarChartCard> createState() => _BarChartCardState();
+}
+
+class _BarChartCardState extends State<_BarChartCard> {
+  int? _selected;
+
+  @override
   Widget build(BuildContext context) {
-    final peak = entries.fold<int>(
-      1,
+    final peak = widget.entries.fold<int>(
+      0,
       (best, item) => item.value > best ? item.value : best,
     );
+    final niceMax = _chartNiceMax(peak);
+    final total = widget.entries.fold<int>(0, (sum, e) => sum + e.value);
+
     return Surface(
-      radius: 22,
+      radius: 24,
       padding: const EdgeInsets.all(18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    section(title, size: 19),
-                    const SizedBox(height: 2),
-                    supporting(subtitle, size: 13),
-                  ],
-                ),
-              ),
-              if (onTapEntry != null) eyebrow('TAP TO FILTER', color: berry),
-            ],
+          _ChartHeader(
+            title: widget.title,
+            subtitle: widget.subtitle,
+            badge: widget.onTapEntry != null
+                ? Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: pink,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '$total',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: berry,
+                      ),
+                    ),
+                  )
+                : null,
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 18),
           TweenAnimationBuilder<double>(
             tween: Tween(begin: 0, end: 1),
-            duration: const Duration(milliseconds: 520),
+            duration: const Duration(milliseconds: 560),
             curve: Curves.easeOutCubic,
             builder: (context, progress, _) => SizedBox(
-              height: 144,
+              height: 176,
               child: CustomPaint(
                 painter: _BarChartPainter(
-                  entries: entries,
-                  maxValue: peak,
+                  entries: widget.entries,
+                  maxValue: niceMax,
                   progress: progress,
+                  selectedIndex: _selected,
+                  textDirection: Directionality.of(context),
                 ),
-                child: Row(
-                  children: [
-                    for (final entry in entries)
-                      Expanded(
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(12),
-                          onTap: onTapEntry == null
-                              ? null
-                              : () => onTapEntry!(entry),
-                          child: const SizedBox.expand(),
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 34, top: 20, bottom: 2),
+                  child: Row(
+                    children: [
+                      for (final (i, entry) in widget.entries.indexed)
+                        Expanded(
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: () {
+                              if (_selected == i && widget.onTapEntry != null) {
+                                widget.onTapEntry!(entry);
+                              } else {
+                                setState(() => _selected = i);
+                              }
+                            },
+                            child: const SizedBox.expand(),
+                          ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
           const SizedBox(height: 10),
-          Row(
-            children: [
-              for (final entry in entries)
-                Expanded(
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(10),
-                    onTap: onTapEntry == null ? null : () => onTapEntry!(entry),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Column(
-                        children: [
-                          Text(
-                            '${entry.value}',
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: ink,
+          Padding(
+            padding: const EdgeInsets.only(left: 34),
+            child: Row(
+              children: [
+                for (final (i, entry) in widget.entries.indexed)
+                  Expanded(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () {
+                        if (_selected == i && widget.onTapEntry != null) {
+                          widget.onTapEntry!(entry);
+                        } else {
+                          setState(() => _selected = i);
+                        }
+                      },
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 5,
+                          horizontal: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _selected == i
+                              ? entry.color.withValues(alpha: 0.1)
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Column(
+                          children: [
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: entry.color,
+                                shape: BoxShape.circle,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            tr(entry.label),
-                            textAlign: TextAlign.center,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 11, color: muted),
-                          ),
-                        ],
+                            const SizedBox(height: 4),
+                            Text(
+                              tr(entry.label),
+                              textAlign: TextAlign.center,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: _selected == i
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: _selected == i ? ink : muted,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          _ChartInspectBar(
+            entries: widget.entries,
+            selectedIndex: _selected,
+            emptyHint: 'Tap a bar to inspect',
+            onTapEntry: widget.onTapEntry,
           ),
         ],
       ),
@@ -131,37 +688,146 @@ class _BarChartPainter extends CustomPainter {
     required this.entries,
     required this.maxValue,
     required this.progress,
+    required this.textDirection,
+    this.selectedIndex,
   });
   final List<_ChartEntry> entries;
   final int maxValue;
   final double progress;
+  final TextDirection textDirection;
+  final int? selectedIndex;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (entries.isEmpty) return;
+    const leftGutter = 34.0;
+    const topPad = 24.0;
+    const bottomPad = 4.0;
+    final chartWidth = math.max(1.0, size.width - leftGutter);
+    final chartHeight = math.max(1.0, size.height - topPad - bottomPad);
+    final baseY = topPad + chartHeight;
+
     final gridPaint = Paint()
       ..color = border
       ..strokeWidth = 1;
-    for (int i = 0; i <= 3; i++) {
-      final y = size.height - (size.height * (i / 3));
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
+    final axisPaint = Paint()
+      ..color = border.withValues(alpha: 0.9)
+      ..strokeWidth = 1.2;
+
+    const tickSteps = 3;
+    for (int i = 0; i <= tickSteps; i++) {
+      final frac = i / tickSteps;
+      final y = baseY - chartHeight * frac;
+      if (i == 0) {
+        canvas.drawLine(
+          Offset(leftGutter, y),
+          Offset(size.width, y),
+          axisPaint,
+        );
+      } else {
+        _drawDashedLine(
+          canvas,
+          Offset(leftGutter, y),
+          Offset(size.width, y),
+          gridPaint,
+        );
+      }
+      final tickVal = (maxValue * frac).round();
+      final tp = TextPainter(
+        text: TextSpan(
+          text: '$tickVal',
+          style: const TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w600,
+            color: muted,
+          ),
+        ),
+        textDirection: textDirection,
+      )..layout(maxWidth: leftGutter - 6);
+      tp.paint(canvas, Offset(leftGutter - tp.width - 7, y - tp.height / 2));
     }
-    final slotWidth = size.width / entries.length;
-    final barWidth = (slotWidth * 0.46).clamp(14.0, 44.0);
+
+    final slotWidth = chartWidth / entries.length;
+    final barWidth = (slotWidth * 0.5).clamp(18.0, 46.0);
     for (int i = 0; i < entries.length; i++) {
       final entry = entries[i];
       final ratio = maxValue == 0 ? 0.0 : entry.value / maxValue;
-      final rawHeight = (size.height - 10) * ratio * progress;
-      final barHeight = rawHeight < 4 && entry.value > 0
-          ? 4.0 * progress
+      final rawHeight = chartHeight * ratio * progress;
+      final barHeight = rawHeight < 5 && entry.value > 0
+          ? 5.0 * progress
           : rawHeight;
-      final left = i * slotWidth + (slotWidth - barWidth) / 2;
-      final rect = RRect.fromRectAndCorners(
-        Rect.fromLTWH(left, size.height - barHeight, barWidth, barHeight),
-        topLeft: const Radius.circular(10),
-        topRight: const Radius.circular(10),
+      final left = leftGutter + i * slotWidth + (slotWidth - barWidth) / 2;
+      final isSelected = selectedIndex == i;
+
+      // Subtle track behind each bar.
+      final trackRect = RRect.fromRectAndCorners(
+        Rect.fromLTWH(left, topPad, barWidth, chartHeight),
+        topLeft: const Radius.circular(12),
+        topRight: const Radius.circular(12),
       );
-      canvas.drawRRect(rect, Paint()..color = entry.color);
+      canvas.drawRRect(
+        trackRect,
+        Paint()..color = entry.color.withValues(alpha: 0.06),
+      );
+
+      if (barHeight > 0) {
+        final barRect = Rect.fromLTWH(
+          left,
+          baseY - barHeight,
+          barWidth,
+          barHeight,
+        );
+        final rrect = RRect.fromRectAndCorners(
+          barRect,
+          topLeft: const Radius.circular(12),
+          topRight: const Radius.circular(12),
+        );
+
+        canvas.drawRRect(
+          rrect.shift(const Offset(0, 3)),
+          Paint()
+            ..color = entry.color.withValues(alpha: isSelected ? 0.28 : 0.14)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+        );
+
+        final shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            entry.color,
+            Color.lerp(entry.color, white, 0.24) ?? entry.color,
+          ],
+        ).createShader(barRect);
+        canvas.drawRRect(rrect, Paint()..shader = shader);
+
+        if (isSelected) {
+          canvas.drawRRect(
+            rrect.inflate(2),
+            Paint()
+              ..color = entry.color
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 2,
+          );
+        }
+      }
+
+      // Floating value badge directly above the bar top.
+      final valueTp = TextPainter(
+        text: TextSpan(
+          text: '${(entry.value * progress).round()}',
+          style: TextStyle(
+            fontSize: isSelected ? 12 : 11,
+            fontWeight: FontWeight.w800,
+            color: isSelected ? entry.color : ink,
+          ),
+        ),
+        textDirection: textDirection,
+      )..layout();
+      final labelY = math.max(2.0, baseY - barHeight - valueTp.height - 5);
+      valueTp.paint(
+        canvas,
+        Offset(left + (barWidth - valueTp.width) / 2, labelY),
+      );
     }
   }
 
@@ -169,11 +835,12 @@ class _BarChartPainter extends CustomPainter {
   bool shouldRepaint(covariant _BarChartPainter oldDelegate) =>
       oldDelegate.entries != entries ||
       oldDelegate.maxValue != maxValue ||
-      oldDelegate.progress != progress;
+      oldDelegate.progress != progress ||
+      oldDelegate.selectedIndex != selectedIndex;
 }
 
-class _HorizontalGraphCard extends StatelessWidget {
-  const _HorizontalGraphCard({
+class _CityTrendChartCard extends StatefulWidget {
+  const _CityTrendChartCard({
     required this.title,
     required this.entries,
     this.onTapEntry,
@@ -183,85 +850,375 @@ class _HorizontalGraphCard extends StatelessWidget {
   final ValueChanged<_ChartEntry>? onTapEntry;
 
   @override
+  State<_CityTrendChartCard> createState() => _CityTrendChartCardState();
+}
+
+class _CityTrendChartCardState extends State<_CityTrendChartCard> {
+  int? _selected;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.entries.isNotEmpty) _selected = 0;
+  }
+
+  @override
+  void didUpdateWidget(covariant _CityTrendChartCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.entries.isEmpty) {
+      _selected = null;
+    } else if (_selected == null || _selected! >= widget.entries.length) {
+      _selected = 0;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final peak = entries.fold<int>(
-      1,
+    final total = widget.entries.fold<int>(0, (s, e) => s + e.value);
+    final peak = widget.entries.fold<int>(
+      0,
       (best, item) => item.value > best ? item.value : best,
     );
+    final niceMax = _chartNiceMax(peak);
+
     return Surface(
-      radius: 22,
+      radius: 24,
       padding: const EdgeInsets.all(18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          section(title, size: 19),
-          const SizedBox(height: 14),
-          if (entries.isEmpty)
-            supporting('No data yet.')
-          else
-            TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0, end: 1),
-              duration: const Duration(milliseconds: 520),
-              curve: Curves.easeOutCubic,
-              builder: (context, progress, _) => Column(
-                children: [
-                  for (final entry in entries) ...[
-                    InkWell(
-                      borderRadius: BorderRadius.circular(10),
-                      onTap: onTapEntry == null
-                          ? null
-                          : () => onTapEntry!(entry),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: Column(
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    tr(entry.label),
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                      color: ink,
-                                    ),
-                                  ),
-                                ),
-                                Text(
-                                  '${entry.value}',
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                    color: berry,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(8),
-                              child: LinearProgressIndicator(
-                                value: peak == 0
-                                    ? 0
-                                    : (entry.value / peak) * progress,
-                                minHeight: 9,
-                                backgroundColor: pink,
-                                color: entry.color,
-                              ),
-                            ),
-                          ],
-                        ),
+          _ChartHeader(
+            title: widget.title,
+            subtitle: 'Distribution of active city listings',
+            badge: widget.entries.isEmpty
+                ? null
+                : Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: pink,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '$total',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: berry,
                       ),
                     ),
-                    const SizedBox(height: 8),
-                  ],
-                ],
+                  ),
+          ),
+          const SizedBox(height: 16),
+          if (widget.entries.isEmpty)
+            supporting('No data yet.')
+          else ...[
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: 1),
+              duration: const Duration(milliseconds: 620),
+              curve: Curves.easeOutCubic,
+              builder: (context, progress, _) => SizedBox(
+                height: 170,
+                child: CustomPaint(
+                  painter: _CityTrendPainter(
+                    entries: widget.entries,
+                    maxValue: niceMax,
+                    progress: progress,
+                    selectedIndex: _selected,
+                    textDirection: Directionality.of(context),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 34, top: 20),
+                    child: Row(
+                      children: [
+                        for (final (i, entry) in widget.entries.indexed)
+                          Expanded(
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: () {
+                                if (_selected == i &&
+                                    widget.onTapEntry != null) {
+                                  widget.onTapEntry!(entry);
+                                } else {
+                                  setState(() => _selected = i);
+                                }
+                              },
+                              child: const SizedBox.expand(),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (i, entry) in widget.entries.indexed)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(999),
+                    onTap: () {
+                      if (_selected == i && widget.onTapEntry != null) {
+                        widget.onTapEntry!(entry);
+                      } else {
+                        setState(() => _selected = i);
+                      }
+                    },
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _selected == i ? berry : paper,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: _selected == i ? berry : border,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            tr(entry.label),
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: _selected == i ? white : ink,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 1,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _selected == i
+                                  ? white.withValues(alpha: 0.22)
+                                  : pink,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              '${entry.value}',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                color: _selected == i ? white : berry,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            _ChartInspectBar(
+              entries: widget.entries,
+              selectedIndex: _selected,
+              emptyHint: 'Tap a bar to inspect',
+              onTapEntry: widget.onTapEntry,
+            ),
+          ],
         ],
       ),
     );
   }
+}
+
+class _CityTrendPainter extends CustomPainter {
+  const _CityTrendPainter({
+    required this.entries,
+    required this.maxValue,
+    required this.progress,
+    required this.textDirection,
+    this.selectedIndex,
+  });
+  final List<_ChartEntry> entries;
+  final int maxValue;
+  final double progress;
+  final TextDirection textDirection;
+  final int? selectedIndex;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (entries.isEmpty) return;
+    const leftGutter = 34.0;
+    const topPad = 24.0;
+    const bottomPad = 26.0;
+    final chartWidth = math.max(1.0, size.width - leftGutter - 10);
+    final chartHeight = math.max(1.0, size.height - topPad - bottomPad);
+    final baseY = topPad + chartHeight;
+
+    final gridPaint = Paint()
+      ..color = border
+      ..strokeWidth = 1;
+    for (int i = 0; i <= 2; i++) {
+      final frac = i / 2;
+      final y = baseY - chartHeight * frac;
+      if (i == 0) {
+        canvas.drawLine(
+          Offset(leftGutter, y),
+          Offset(size.width - 4, y),
+          Paint()
+            ..color = border.withValues(alpha: 0.9)
+            ..strokeWidth = 1.2,
+        );
+      } else {
+        _drawDashedLine(
+          canvas,
+          Offset(leftGutter, y),
+          Offset(size.width - 4, y),
+          gridPaint,
+        );
+      }
+      final tickVal = (maxValue * frac).round();
+      final tp = TextPainter(
+        text: TextSpan(
+          text: '$tickVal',
+          style: const TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w600,
+            color: muted,
+          ),
+        ),
+        textDirection: textDirection,
+      )..layout(maxWidth: leftGutter - 6);
+      tp.paint(canvas, Offset(leftGutter - tp.width - 7, y - tp.height / 2));
+    }
+
+    final slotWidth = chartWidth / entries.length;
+    final points = <Offset>[
+      for (int i = 0; i < entries.length; i++)
+        Offset(
+          leftGutter + slotWidth * (i + 0.5),
+          baseY -
+              (maxValue == 0 ? 0.0 : (entries[i].value / maxValue)) *
+                  chartHeight *
+                  progress,
+        ),
+    ];
+
+    if (points.length >= 2) {
+      final linePath = Path()..moveTo(points.first.dx, points.first.dy);
+      for (int i = 0; i < points.length - 1; i++) {
+        final p0 = points[i];
+        final p1 = points[i + 1];
+        final midX = (p0.dx + p1.dx) / 2;
+        linePath.cubicTo(midX, p0.dy, midX, p1.dy, p1.dx, p1.dy);
+      }
+
+      final areaPath = Path.from(linePath)
+        ..lineTo(points.last.dx, baseY)
+        ..lineTo(points.first.dx, baseY)
+        ..close();
+
+      final areaShader =
+          LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              berry.withValues(alpha: 0.26),
+              berry.withValues(alpha: 0.02),
+            ],
+          ).createShader(
+            Rect.fromLTWH(leftGutter, topPad, chartWidth, chartHeight),
+          );
+      canvas.drawPath(areaPath, Paint()..shader = areaShader);
+
+      canvas.drawPath(
+        linePath,
+        Paint()
+          ..color = berry
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round,
+      );
+    }
+
+    for (int i = 0; i < points.length; i++) {
+      final pt = points[i];
+      final isSelected = selectedIndex == i;
+      if (isSelected) {
+        _drawDashedLine(
+          canvas,
+          Offset(pt.dx, pt.dy + 6),
+          Offset(pt.dx, baseY),
+          Paint()
+            ..color = berry.withValues(alpha: 0.45)
+            ..strokeWidth = 1.2,
+          dash: 3,
+          gap: 3,
+        );
+        canvas.drawCircle(
+          pt,
+          10,
+          Paint()..color = berry.withValues(alpha: 0.16),
+        );
+      }
+      canvas.drawCircle(pt, isSelected ? 6 : 4.5, Paint()..color = white);
+      canvas.drawCircle(
+        pt,
+        isSelected ? 6 : 4.5,
+        Paint()
+          ..color = berry
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = isSelected ? 3 : 2.2,
+      );
+
+      final valTp = TextPainter(
+        text: TextSpan(
+          text: '${entries[i].value}',
+          style: TextStyle(
+            fontSize: isSelected ? 12 : 10,
+            fontWeight: FontWeight.w800,
+            color: isSelected ? berry : ink,
+          ),
+        ),
+        textDirection: textDirection,
+      )..layout();
+      valTp.paint(
+        canvas,
+        Offset(
+          pt.dx - valTp.width / 2,
+          math.max(2.0, pt.dy - valTp.height - 8),
+        ),
+      );
+
+      final cityLabel = tr(entries[i].label);
+      final shortCity = cityLabel.length > 7
+          ? '${cityLabel.substring(0, 6)}…'
+          : cityLabel;
+      final cityTp = TextPainter(
+        text: TextSpan(
+          text: shortCity,
+          style: TextStyle(
+            fontSize: 10,
+            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+            color: isSelected ? berry : muted,
+          ),
+        ),
+        textDirection: textDirection,
+      )..layout(maxWidth: slotWidth + 6);
+      cityTp.paint(canvas, Offset(pt.dx - cityTp.width / 2, baseY + 6));
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _CityTrendPainter oldDelegate) =>
+      oldDelegate.entries != entries ||
+      oldDelegate.maxValue != maxValue ||
+      oldDelegate.progress != progress ||
+      oldDelegate.selectedIndex != selectedIndex;
 }
 
 class _ListingEditorDialog extends StatefulWidget {
@@ -1001,7 +1958,7 @@ class _AdminConsoleState extends State<_AdminConsole> {
             ],
           ),
           const SizedBox(height: 16),
-          _BarChartCard(
+          _DonutChartCard(
             title: 'Users by role',
             subtitle: 'Distribution of registered accounts',
             onTapEntry: (entry) => setState(() {
@@ -1049,13 +2006,13 @@ class _AdminConsoleState extends State<_AdminConsole> {
                 _ChartEntry(
                   c['name'] as String,
                   (c['count'] as num?)?.toInt() ?? 0,
-                  [forest, plum, muted][i % 3],
+                  [forest, plum, const Color(0xFFC26A46)][i % 3],
                   filterKey: c['id'] as String,
                 ),
             ],
           ),
           const SizedBox(height: 16),
-          _HorizontalGraphCard(
+          _CityTrendChartCard(
             title: 'Listings by city',
             onTapEntry: (entry) => setState(() {
               manageCity = entry.label;

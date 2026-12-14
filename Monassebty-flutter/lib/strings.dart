@@ -117,7 +117,10 @@ const Map<String, (String, String)> _translations = {
     'Ajouté à votre plan de mariage.',
     'تمت الإضافة إلى خطة زفافك.',
   ),
-  'No matching services': ('Aucun service correspondant', 'لا توجد خدمات مطابقة'),
+  'No matching services': (
+    'Aucun service correspondant',
+    'لا توجد خدمات مطابقة',
+  ),
   'Try showing all cities or another category.': (
     'Essayez toutes les villes ou une autre catégorie.',
     'جرّب عرض كل المدن أو فئة أخرى.',
@@ -133,60 +136,86 @@ const Map<String, (String, String)> _translations = {
   'Cocktail & dinner': ('Cocktail & dîner', 'استقبال وعشاء'),
   'Photo & 4K cinema': ('Photo & cinéma 4K', 'تصوير وفيديو 4K'),
   'Editorial portraits': ('Portraits éditoriaux', 'صور احترافية'),
-  'Riad & sunset shoots': ('Séances riad & coucher du soleil', 'جلسات رياض وغروب'),
-  'Photo & instant prints': ('Photo & tirages instantanés', 'تصوير وطباعة فورية'),
-  'Bridal & stage florals': ('Bouquets & décor de scène', 'باقات العروس وزينة المنصة'),
-  'Arch & aisle design': ('Arches & allée de cérémonie', 'تصميم الأقواس والممرات'),
+  'Riad & sunset shoots': (
+    'Séances riad & coucher du soleil',
+    'جلسات رياض وغروب',
+  ),
+  'Photo & instant prints': (
+    'Photo & tirages instantanés',
+    'تصوير وطباعة فورية',
+  ),
+  'Bridal & stage florals': (
+    'Bouquets & décor de scène',
+    'باقات العروس وزينة المنصة',
+  ),
+  'Arch & aisle design': (
+    'Arches & allée de cérémonie',
+    'تصميم الأقواس والممرات',
+  ),
   'Courtyard decor': ('Décoration de patio', 'تنسيق الأفنية والحدائق'),
-  'Bouquets & table styling': ('Bouquets & art de la table', 'باقات وتنسيق الطاولات'),
-  'Three-course Moroccan wedding feast with pastilla, mechoui, and mint tea service for 150+ guests.': (
-    'Menu marocain en trois services avec pastilla, méchoui et thé à la menthe pour 150+ invités.',
-    'وليمة زفاف مغربية من ثلاثة أطباق تشمل البسطيلة والمشوي وخدمة الشاي لأكثر من 150 ضيفاً.',
+  'Bouquets & table styling': (
+    'Bouquets & art de la table',
+    'باقات وتنسيق الطاولات',
   ),
-  'Full-service bridal reception catering with live pastry stations and uniformed table staff.': (
-    'Service traiteur complet avec ateliers de pâtisserie et équipe de salle en uniforme.',
-    'خدمة تموين متكاملة لحفلات الزفاف مع ركن حلويات مباشر وطاقم تقديم محترف.',
-  ),
-  'Seasonal Moroccan and Mediterranean plated menus tailored for garden and courtyard weddings.': (
-    'Menus de saison marocains et méditerranéens pensés pour les mariages en jardin ou riad.',
-    'قوائم موسمية مغربية ومتوسطية مصممة خصيصاً لحفلات الحدائق والرياض.',
-  ),
-  'Welcome tea reception, Moroccan sweets buffet, and late-night dinner service.': (
-    'Accueil au thé, buffet de pâtisseries marocaines et service du dîner en soirée.',
-    'استقبال بالشاي وبوفيه حلويات مغربية وخدمة عشاء مسائية متكاملة.',
-  ),
+  'Three-course Moroccan wedding feast with pastilla, mechoui, and mint tea service for 150+ guests.':
+      (
+        'Menu marocain en trois services avec pastilla, méchoui et thé à la menthe pour 150+ invités.',
+        'وليمة زفاف مغربية من ثلاثة أطباق تشمل البسطيلة والمشوي وخدمة الشاي لأكثر من 150 ضيفاً.',
+      ),
+  'Full-service bridal reception catering with live pastry stations and uniformed table staff.':
+      (
+        'Service traiteur complet avec ateliers de pâtisserie et équipe de salle en uniforme.',
+        'خدمة تموين متكاملة لحفلات الزفاف مع ركن حلويات مباشر وطاقم تقديم محترف.',
+      ),
+  'Seasonal Moroccan and Mediterranean plated menus tailored for garden and courtyard weddings.':
+      (
+        'Menus de saison marocains et méditerranéens pensés pour les mariages en jardin ou riad.',
+        'قوائم موسمية مغربية ومتوسطية مصممة خصيصاً لحفلات الحدائق والرياض.',
+      ),
+  'Welcome tea reception, Moroccan sweets buffet, and late-night dinner service.':
+      (
+        'Accueil au thé, buffet de pâtisseries marocaines et service du dîner en soirée.',
+        'استقبال بالشاي وبوفيه حلويات مغربية وخدمة عشاء مسائية متكاملة.',
+      ),
   'Full-day wedding photography, aerial venue coverage, and a highlight film.': (
     'Reportage photo complet, vues aériennes du lieu et film récapitulatif.',
     'تغطية تصوير كاملة طوال اليوم مع تصوير جوي وفيلم ملخص للحفل.',
   ),
-  'Two-photographer documentary coverage from bridal preparation through the evening celebration.': (
-    'Deux photographes des préparatifs de la mariée jusqu’à la fin de la soirée.',
-    'تغطية بمصورَين من تحضيرات العروس حتى نهاية السهرة.',
-  ),
-  'Natural-light couple portraits, family group sessions, and linen-bound printed albums.': (
-    'Portraits en lumière naturelle, photos de famille et albums reliés en lin.',
-    'صور للزوجين بإضاءة طبيعية وجلسات عائلية مع ألبومات مطبوعة فاخرة.',
-  ),
-  'Ceremony and reception coverage with a next-day preview gallery and guest photo prints.': (
-    'Couverture de la cérémonie avec galerie dès le lendemain et tirages pour les invités.',
-    'تغطية الحفل والاستقبال مع معرض صور في اليوم التالي وطباعة فورية للضيوف.',
-  ),
-  'Custom bridal bouquets, amariya floral styling, and candlelit table centerpieces.': (
-    'Bouquets sur mesure, décoration florale de l’amariya et centres de table aux bougies.',
-    'باقات عروس مخصصة وتزيين العمارية بالزهور وتنسيقات طاولات بالشموع.',
-  ),
-  'Seasonal rose and greenery ceremony arches, entrance installations, and table runners.': (
-    'Arches de roses et feuillages de saison, décors d’entrée et chemins de table.',
-    'أقواس ورود ونباتات موسمية وتنسيق المداخل ومفارش الطاولات.',
-  ),
-  'Fragrant citrus blossom and peony arrangements styled for open-air riad dinners.': (
-    'Compositions parfumées de fleur d’oranger et pivoines pour dîners en plein air.',
-    'تنسيقات عطرة من زهر البرتقال والفاوانيا المصممة لحفلات الرياض المفتوحة.',
-  ),
-  'Coordinated bridal party florals, sweetheart table arches, and brass candle styling.': (
-    'Fleurs assorties pour le cortège, arche d’honneur et bougeoirs en laiton.',
-    'تنسيقات متناسقة لباقات الحفل وقوس منصة العروسين مع شمعدانات نحاسية.',
-  ),
+  'Two-photographer documentary coverage from bridal preparation through the evening celebration.':
+      (
+        'Deux photographes des préparatifs de la mariée jusqu’à la fin de la soirée.',
+        'تغطية بمصورَين من تحضيرات العروس حتى نهاية السهرة.',
+      ),
+  'Natural-light couple portraits, family group sessions, and linen-bound printed albums.':
+      (
+        'Portraits en lumière naturelle, photos de famille et albums reliés en lin.',
+        'صور للزوجين بإضاءة طبيعية وجلسات عائلية مع ألبومات مطبوعة فاخرة.',
+      ),
+  'Ceremony and reception coverage with a next-day preview gallery and guest photo prints.':
+      (
+        'Couverture de la cérémonie avec galerie dès le lendemain et tirages pour les invités.',
+        'تغطية الحفل والاستقبال مع معرض صور في اليوم التالي وطباعة فورية للضيوف.',
+      ),
+  'Custom bridal bouquets, amariya floral styling, and candlelit table centerpieces.':
+      (
+        'Bouquets sur mesure, décoration florale de l’amariya et centres de table aux bougies.',
+        'باقات عروس مخصصة وتزيين العمارية بالزهور وتنسيقات طاولات بالشموع.',
+      ),
+  'Seasonal rose and greenery ceremony arches, entrance installations, and table runners.':
+      (
+        'Arches de roses et feuillages de saison, décors d’entrée et chemins de table.',
+        'أقواس ورود ونباتات موسمية وتنسيق المداخل ومفارش الطاولات.',
+      ),
+  'Fragrant citrus blossom and peony arrangements styled for open-air riad dinners.':
+      (
+        'Compositions parfumées de fleur d’oranger et pivoines pour dîners en plein air.',
+        'تنسيقات عطرة من زهر البرتقال والفاوانيا المصممة لحفلات الرياض المفتوحة.',
+      ),
+  'Coordinated bridal party florals, sweetheart table arches, and brass candle styling.':
+      (
+        'Fleurs assorties pour le cortège, arche d’honneur et bougeoirs en laiton.',
+        'تنسيقات متناسقة لباقات الحفل وقوس منصة العروسين مع شمعدانات نحاسية.',
+      ),
   'Up to {0} guests': ('Jusqu’à {0} invités', 'حتى {0} ضيف'),
   'From {0}': ('À partir de {0}', 'ابتداء من {0}'),
   'Remove {0} from saved venues': (
@@ -475,10 +504,11 @@ const Map<String, (String, String)> _translations = {
     'Connectez-vous pour gérer les disponibilités et les demandes.',
     'سجّل الدخول لإدارة مواعيد القاعة والطلبات.',
   ),
-  'You are currently signed in with a wedding planning account. Sign out to use a vendor or admin account.': (
-    'Vous êtes connecté avec un compte mariage. Déconnectez-vous pour accéder à un compte prestataire ou admin.',
-    'أنت مسجّل الدخول بحساب تخطيط الزفاف. سجّل الخروج لاستخدام حساب مقدم خدمة أو مسؤول.',
-  ),
+  'You are currently signed in with a wedding planning account. Sign out to use a vendor or admin account.':
+      (
+        'Vous êtes connecté avec un compte mariage. Déconnectez-vous pour accéder à un compte prestataire ou admin.',
+        'أنت مسجّل الدخول بحساب تخطيط الزفاف. سجّل الخروج لاستخدام حساب مقدم خدمة أو مسؤول.',
+      ),
   'Sign in': ('Se connecter', 'تسجيل الدخول'),
   'Create account': ('Créer un compte', 'إنشاء حساب'),
   'Guest plans and account plans are separate.': (
@@ -651,10 +681,7 @@ const Map<String, (String, String)> _translations = {
     'Supprimer {0} du catalogue ?',
     'هل تريد حذف {0} من الكتالوج؟',
   ),
-  'Could not save listing.': (
-    'Enregistrement impossible.',
-    'تعذر حفظ العرض.',
-  ),
+  'Could not save listing.': ('Enregistrement impossible.', 'تعذر حفظ العرض.'),
   'My listings': ('Mes offres', 'عروضي'),
   'Add, edit or delete what you sell': (
     'Ajoutez, modifiez ou supprimez vos services',
@@ -669,10 +696,11 @@ const Map<String, (String, String)> _translations = {
     'Aucune offre. Touchez Ajouter une offre pour publier.',
     'لا توجد عروض بعد. اضغط إضافة عرض لنشر قاعتك أو خدمتك.',
   ),
-  'Add a venue under My listings to publish dates and receive quote requests.': (
-    'Ajoutez un lieu dans Mes offres pour publier des dates et recevoir des demandes.',
-    'أضف قاعة من تبويب عروضي لنشر المواعيد واستقبال الطلبات.',
-  ),
+  'Add a venue under My listings to publish dates and receive quote requests.':
+      (
+        'Ajoutez un lieu dans Mes offres pour publier des dates et recevoir des demandes.',
+        'أضف قاعة من تبويب عروضي لنشر المواعيد واستقبال الطلبات.',
+      ),
   'No users in this group.': (
     'Aucun utilisateur dans cette catégorie.',
     'لا يوجد مستخدمون في هذه المجموعة.',
@@ -773,6 +801,20 @@ const Map<String, (String, String)> _translations = {
     'Compositions florales de démonstration',
     'تنسيقات زهور تجريبية',
   ),
+  'Distribution of active city listings': (
+    'Répartition des annonces actives par ville',
+    'توزيع العروض النشطة حسب المدينة',
+  ),
+  'Tap a segment to inspect': (
+    'Touchez un segment pour inspecter',
+    'اضغط على جزء للمعاينة',
+  ),
+  'Tap a bar to inspect': (
+    'Touchez une barre pour inspecter',
+    'اضغط على عمود للمعاينة',
+  ),
+  'Open filter': ('Ouvrir le filtre', 'فتح التصفية'),
+  'Share': ('Part', 'الحصة'),
 };
 
 String _foldCity(String text) => text
