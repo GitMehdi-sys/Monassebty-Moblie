@@ -57,6 +57,7 @@ enum _Page {
   explore(0),
   results(0),
   vendors(0),
+  service(null),
   filters(null),
   venue(null),
   quote(null),
@@ -80,12 +81,14 @@ class _Screen {
   const _Screen(
     this.page, {
     this.venue,
+    this.service,
     this.request,
     this.category,
     this.date,
   });
   final _Page page;
   final Venue? venue;
+  final VendorService? service;
   final QuoteRequest? request;
   final String? category;
   final DateTime? date;
@@ -138,10 +141,22 @@ class _ShellState extends State<_Shell> {
     super.dispose();
   }
 
-  void open(_Page page, {Venue? venue, String? category, DateTime? date}) {
+  void open(
+    _Page page, {
+    Venue? venue,
+    VendorService? service,
+    String? category,
+    DateTime? date,
+  }) {
     setState(
       () => _stack.add(
-        _Screen(page, venue: venue, category: category, date: date),
+        _Screen(
+          page,
+          venue: venue,
+          service: service,
+          category: category,
+          date: date,
+        ),
       ),
     );
   }
@@ -198,6 +213,11 @@ class _ShellState extends State<_Shell> {
       apply: applyFilters,
     ),
     _Page.vendors => vendors(screen.category),
+    _Page.service => _VendorDetails(
+      service: plan.serviceById(screen.service!.id) ?? screen.service!,
+      plan: plan,
+      back: back,
+    ),
     _Page.venue => _VenueDetails(
       venue: plan.venueById(screen.venue!.id) ?? screen.venue!,
       plan: plan,
@@ -245,7 +265,12 @@ class _ShellState extends State<_Shell> {
       final bottomInset = MediaQuery.paddingOf(context).bottom;
       final bottomColor =
           tabIndex != null ||
-              {_Page.quote, _Page.venue, _Page.filters}.contains(current.page)
+              {
+                _Page.quote,
+                _Page.venue,
+                _Page.service,
+                _Page.filters,
+              }.contains(current.page)
           ? white
           : paper;
       return PopScope(

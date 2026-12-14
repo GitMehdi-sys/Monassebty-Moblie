@@ -55,6 +55,40 @@ class Venue {
   String get rating => '$rate ($reviews)';
 }
 
+class VendorService {
+  const VendorService({
+    required this.id,
+    required this.categoryId,
+    required this.categoryName,
+    required this.categoryDescription,
+    required this.name,
+    required this.description,
+    this.city,
+    this.price,
+    this.rate,
+    this.reviews,
+    this.specialty,
+    this.photo,
+    this.gallery = const [],
+  });
+
+  final String id,
+      categoryId,
+      categoryName,
+      categoryDescription,
+      name,
+      description;
+  final String? city, rate, specialty, photo;
+  final int? price, reviews;
+  final List<String> gallery;
+
+  String get rating => rate == null
+      ? ''
+      : reviews == null
+      ? rate!
+      : '$rate ($reviews)';
+}
+
 enum Capacity {
   any('Any', null),
   small('Up to 100', 100),
@@ -203,6 +237,30 @@ class Plan extends ChangeNotifier {
 
   Venue? venueById(String id) =>
       venues.where((item) => item.id == id).firstOrNull;
+  List<VendorService> get services => [
+    for (final category in categories)
+      for (final listing
+          in (category['listings'] as List? ?? []).cast<Map<String, dynamic>>())
+        VendorService(
+          id:
+              listing['id'] as String? ??
+              '${category['id']}-${(listing['name'] as String).toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-')}',
+          categoryId: category['id'] as String,
+          categoryName: category['name'] as String,
+          categoryDescription: category['description'] as String,
+          name: listing['name'] as String,
+          description: listing['description'] as String,
+          city: listing['city'] as String?,
+          price: (listing['price'] as num?)?.toInt(),
+          rate: listing['rate']?.toString(),
+          reviews: (listing['reviews'] as num?)?.toInt(),
+          specialty: listing['specialty'] as String?,
+          photo: listing['photo'] as String?,
+          gallery: (listing['gallery'] as List? ?? []).cast<String>(),
+        ),
+  ];
+  VendorService? serviceById(String id) =>
+      services.where((item) => item.id == id).firstOrNull;
   List<String> get taskIds =>
       checklist.map((task) => task['id'] as String).toList();
 
@@ -397,7 +455,11 @@ class Plan extends ChangeNotifier {
     date = local.date;
     saved
       ..clear()
-      ..addAll(local.saved.where((id) => venueById(id) != null));
+      ..addAll(
+        local.saved.where(
+          (id) => venueById(id) != null || serviceById(id) != null,
+        ),
+      );
     final completion = Map.fromIterables(local.taskIds, local.tasks);
     for (final (index, id) in taskIds.indexed) {
       tasks[index] = completion[id] ?? tasks[index];
@@ -421,8 +483,22 @@ class Plan extends ChangeNotifier {
     return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
   }
 
-  void toggleSaved(Venue venue) {
-    if (!saved.remove(venue.id)) saved.add(venue.id);
+  void toggleSaved(Venue venue) => toggleSavedId(venue.id);
+
+  void toggleSavedId(String id) {
+    if (!saved.remove(id)) saved.add(id);
+    _commit();
+  }
+
+  void addServiceToPlan(VendorService service) {
+    saved.add(service.id);
+    if (service.price != null) {
+      budget[service.categoryName] = service.price!;
+    }
+    if (service.categoryId == 'photography') {
+      final index = taskIds.indexOf('photographer');
+      if (index >= 0) tasks[index] = true;
+    }
     _commit();
   }
 

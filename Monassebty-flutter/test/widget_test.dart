@@ -373,62 +373,63 @@ void main() {
     await tap(tester, find.text('Cancel'));
   });
 
-  testWidgets('Auth dialog switches modes and toggles password on narrow phone', (
-    tester,
-  ) async {
-    await launch(tester, size: const Size(320, 640));
-    await tap(tester, find.text('Profile'));
-    await tap(tester, find.text('Sign in'));
-    expect(
-      find.text('Sign in to sync your plan and messages.'),
-      findsOneWidget,
-    );
-    await tap(
-      tester,
-      find
-          .descendant(
-            of: find.byType(Dialog),
-            matching: find.text('Create account'),
-          )
-          .first,
-    );
-    expect(
-      find.text('Save your wedding plan and send requests to venues.'),
-      findsOneWidget,
-    );
-    await tap(tester, find.byTooltip('Show password'));
-    expect(find.byTooltip('Hide password'), findsOneWidget);
-    await tap(tester, find.byTooltip('Close'));
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'Auth dialog switches modes and toggles password on narrow phone',
+    (tester) async {
+      await launch(tester, size: const Size(320, 640));
+      await tap(tester, find.text('Profile'));
+      await tap(tester, find.text('Sign in'));
+      expect(
+        find.text('Sign in to sync your plan and messages.'),
+        findsOneWidget,
+      );
+      await tap(
+        tester,
+        find
+            .descendant(
+              of: find.byType(Dialog),
+              matching: find.text('Create account'),
+            )
+            .first,
+      );
+      expect(
+        find.text('Save your wedding plan and send requests to venues.'),
+        findsOneWidget,
+      );
+      await tap(tester, find.byTooltip('Show password'));
+      expect(find.byTooltip('Hide password'), findsOneWidget);
+      await tap(tester, find.byTooltip('Close'));
+      expect(tester.takeException(), isNull);
+    },
+  );
 
-  testWidgets('Vendor categories show rich cards, switch tabs and open details', (
-    tester,
-  ) async {
-    await launch(tester, size: const Size(320, 640));
-    await tap(tester, find.text('Flowers'));
-    expect(find.text('4 services'), findsOneWidget);
-    expect(find.text('Atelier Jasmin'), findsOneWidget);
-    await tap(tester, find.text('Atelier Jasmin'));
-    expect(find.byType(Dialog), findsOneWidget);
-    await tap(tester, find.text('Done'));
-    await tester.scrollUntilVisible(
-      find.text('Rose du Sud'),
-      150,
-      scrollable: find
-          .descendant(
-            of: find.byType(ListView),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
-    expect(find.text('Rose du Sud'), findsOneWidget);
-    await tap(tester, find.text('Photography'));
-    expect(find.text('Maison Iris'), findsOneWidget);
-    await tap(tester, find.text('Catering'));
-    expect(find.text('Dar Al-Diyafa'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'Vendor categories match venues explore, details and add to plan',
+    (tester) async {
+      final plan = await launch(tester, size: const Size(390, 844));
+      await tap(tester, find.text('Flowers'));
+      expect(find.text('4 services'), findsOneWidget);
+      expect(find.text('Atelier Jasmin'), findsOneWidget);
+      await tap(tester, find.text('Atelier Jasmin'));
+      expect(find.text('Service details'), findsOneWidget);
+      await tap(tester, find.text('Add to wedding plan'));
+      expect(find.text('Saved in wedding plan'), findsOneWidget);
+      expect(find.text('Added to your wedding plan.'), findsOneWidget);
+      expect(plan.saved, contains('flowers-jasmin'));
+      expect(plan.budget['Flowers'], 9500);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await tap(tester, find.byTooltip('Back'));
+      await tap(tester, find.text('Photography'));
+      expect(find.text('Maison Iris'), findsOneWidget);
+      await tap(tester, find.text('Catering'));
+      expect(find.text('Dar Al-Diyafa'), findsOneWidget);
+      await tap(tester, find.text('Saved'));
+      expect(find.text('Services · 1'), findsOneWidget);
+      expect(find.text('Atelier Jasmin'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('The quote form rejects oversized messages', (tester) async {
     final plan = await launch(tester);

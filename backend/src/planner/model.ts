@@ -46,16 +46,21 @@ export class Planners {
   }
 
   private async context() {
-    const [template, venues] = await Promise.all([
+    const [template, venues, categories] = await Promise.all([
       readJson(join(this.directory, 'defaults.json'), defaults),
       callService(this.catalog, '/venues'),
+      callService(this.catalog, '/vendor-categories'),
     ]);
-    const ids = new Set(
-      z
+    const ids = new Set([
+      ...z
         .array(z.object({ id: slug }))
         .parse(venues)
         .map((v) => v.id),
-    );
+      ...z
+        .array(z.object({ listings: z.array(z.object({ id: slug.optional() })).default([]) }))
+        .parse(categories)
+        .flatMap((c) => c.listings.map((item) => item.id).filter((id): id is string => Boolean(id))),
+    ]);
     return { template, ids };
   }
 
