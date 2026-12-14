@@ -18,7 +18,15 @@ const venue = z.object({
   price: z.int().nonnegative(),
   description: z.string(),
 });
-const listing = z.object({ name: z.string().min(1), description: z.string() });
+const listing = z.object({
+  name: z.string().min(1),
+  description: z.string(),
+  city: z.string().min(1).optional(),
+  price: z.int().nonnegative().optional(),
+  rate: z.string().optional(),
+  specialty: z.string().optional(),
+  photo: slug.optional(),
+});
 const category = listing.extend({ id: slug, listings: z.array(listing).default([]) });
 const catalog = z
   .object({

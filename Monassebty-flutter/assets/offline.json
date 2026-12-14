@@ -191,7 +191,39 @@
       "listings": [
         {
           "name": "Sakia Cuisine",
-          "description": "Traditional Moroccan wedding menus for 100+ guests"
+          "description": "Three-course Moroccan wedding feast with pastilla, mechoui, and mint tea service for 150+ guests.",
+          "city": "Laayoune",
+          "price": 18000,
+          "rate": "4.9",
+          "specialty": "Traditional banquet",
+          "photo": "dinner"
+        },
+        {
+          "name": "Dar Al-Diyafa",
+          "description": "Full-service bridal reception catering with live pastry stations and uniformed table staff.",
+          "city": "Casablanca",
+          "price": 24000,
+          "rate": "4.8",
+          "specialty": "Royal reception dining",
+          "photo": "dinner"
+        },
+        {
+          "name": "Atlas Traiteur",
+          "description": "Seasonal Moroccan and Mediterranean plated menus tailored for garden and courtyard weddings.",
+          "city": "Marrakech",
+          "price": 21500,
+          "rate": "4.9",
+          "specialty": "Garden & riad menus",
+          "photo": "garden"
+        },
+        {
+          "name": "Noor Gastronomy",
+          "description": "Welcome tea reception, Moroccan sweets buffet, and late-night dinner service.",
+          "city": "Rabat",
+          "price": 16500,
+          "rate": "4.7",
+          "specialty": "Cocktail & dinner",
+          "photo": "dinner"
         }
       ]
     },
@@ -202,7 +234,39 @@
       "listings": [
         {
           "name": "Lumière Studio",
-          "description": "Full-day wedding photography and video coverage"
+          "description": "Full-day wedding photography, aerial venue coverage, and a highlight film.",
+          "city": "Laayoune",
+          "price": 8500,
+          "rate": "4.9",
+          "specialty": "Photo & 4K cinema",
+          "photo": "garden"
+        },
+        {
+          "name": "Maison Iris",
+          "description": "Two-photographer documentary coverage from bridal preparation through the evening celebration.",
+          "city": "Casablanca",
+          "price": 12000,
+          "rate": "4.9",
+          "specialty": "Editorial portraits",
+          "photo": "terrace"
+        },
+        {
+          "name": "Zellige Frame",
+          "description": "Natural-light couple portraits, family group sessions, and linen-bound printed albums.",
+          "city": "Marrakech",
+          "price": 10500,
+          "rate": "4.8",
+          "specialty": "Riad & sunset shoots",
+          "photo": "garden"
+        },
+        {
+          "name": "Nassim Visuals",
+          "description": "Ceremony and reception coverage with a next-day preview gallery and guest photo prints.",
+          "city": "Tangier",
+          "price": 7800,
+          "rate": "4.7",
+          "specialty": "Photo & instant prints",
+          "photo": "terrace"
         }
       ]
     },
@@ -213,7 +277,39 @@
       "listings": [
         {
           "name": "Rose du Sud",
-          "description": "Custom bridal bouquets, stage florals, and table centerpieces"
+          "description": "Custom bridal bouquets, amariya floral styling, and candlelit table centerpieces.",
+          "city": "Laayoune",
+          "price": 6500,
+          "rate": "4.9",
+          "specialty": "Bridal & stage florals",
+          "photo": "florals"
+        },
+        {
+          "name": "Atelier Jasmin",
+          "description": "Seasonal rose and greenery ceremony arches, entrance installations, and table runners.",
+          "city": "Casablanca",
+          "price": 9500,
+          "rate": "4.9",
+          "specialty": "Arch & aisle design",
+          "photo": "florals"
+        },
+        {
+          "name": "Fleur d'Oranger",
+          "description": "Fragrant citrus blossom and peony arrangements styled for open-air riad dinners.",
+          "city": "Marrakech",
+          "price": 8200,
+          "rate": "4.8",
+          "specialty": "Courtyard decor",
+          "photo": "garden"
+        },
+        {
+          "name": "Souss Petals",
+          "description": "Coordinated bridal party florals, sweetheart table arches, and brass candle styling.",
+          "city": "Agadir",
+          "price": 5800,
+          "rate": "4.7",
+          "specialty": "Bouquets & table styling",
+          "photo": "florals"
         }
       ]
     }

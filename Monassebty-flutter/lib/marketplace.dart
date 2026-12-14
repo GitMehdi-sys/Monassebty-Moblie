@@ -1,6 +1,7 @@
 part of 'main.dart';
 
 typedef _Category = ({
+  String id,
   String name,
   String description,
   List<Map<String, dynamic>> listings,
@@ -73,6 +74,7 @@ Future<void> _showLocation(BuildContext context, Plan plan) async {
 extension _Marketplace on _ShellState {
   List<_Category> get _categories => [
     (
+      id: 'venues',
       name: 'Venues',
       description: '',
       listings: const <Map<String, dynamic>>[],
@@ -81,6 +83,7 @@ extension _Marketplace on _ShellState {
     ),
     for (final category in plan.categories)
       (
+        id: category['id'] as String,
         name: category['name'] as String,
         description: category['description'] as String,
         listings: (category['listings'] as List? ?? [])
@@ -422,59 +425,463 @@ extension _Marketplace on _ShellState {
     ], top: 20);
   }
 
-  Widget vendors(String? category) {
-    Widget listings(_Category item) {
-      if (item.listings.isEmpty) {
-        return supporting(tr('No listings for {0} yet.', [tr(item.name)]));
-      }
-      return Column(
+  Widget vendors(String? category) => _VendorsPage(
+    plan: plan,
+    categories: _categories.skip(1).toList(),
+    initialCategory: category,
+    back: back,
+  );
+}
+
+class _VendorsPage extends StatefulWidget {
+  const _VendorsPage({
+    required this.plan,
+    required this.categories,
+    required this.initialCategory,
+    required this.back,
+  });
+  final Plan plan;
+  final List<_Category> categories;
+  final String? initialCategory;
+  final VoidCallback back;
+
+  @override
+  State<_VendorsPage> createState() => _VendorsPageState();
+}
+
+class _VendorsPageState extends State<_VendorsPage> {
+  late String? selected = widget.categories.any(
+    (c) => c.name == widget.initialCategory,
+  )
+      ? widget.initialCategory
+      : null;
+
+  @override
+  void didUpdateWidget(covariant _VendorsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialCategory != widget.initialCategory) {
+      selected = widget.categories.any((c) => c.name == widget.initialCategory)
+          ? widget.initialCategory
+          : null;
+    }
+  }
+
+  String _bannerPhoto(_Category? active) => switch (active?.id) {
+    'catering' => 'dinner',
+    'photography' => 'garden',
+    _ => 'florals',
+  };
+
+  List<Map<String, dynamic>> _ordered(List<Map<String, dynamic>> items) {
+    final city = widget.plan.city;
+    return [
+      ...items.where((item) => item['city'] == city),
+      ...items.where((item) => item['city'] != city),
+    ];
+  }
+
+  Future<void> _showDetails(_Category category, Map<String, dynamic> item) {
+    final name = item['name'] as String;
+    final description = item['description'] as String;
+    final city = item['city'] as String?;
+    final price = item['price'] as int?;
+    final rate = item['rate'] as String?;
+    final specialty = item['specialty'] as String?;
+    final image = item['photo'] as String? ?? _bannerPhoto(category);
+    return showDialog<void>(
+      context: context,
+      builder: (context) => Dialog(
+        backgroundColor: paper,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(26),
+          side: const BorderSide(color: border),
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Stack(
+                  children: [
+                    photo(
+                      image,
+                      width: double.infinity,
+                      height: 170,
+                      radius: 18,
+                    ),
+                    PositionedDirectional(
+                      top: 10,
+                      end: 10,
+                      child: roundButton(
+                        'Close',
+                        'CloseInk',
+                        () => Navigator.pop(context),
+                        size: 38,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                eyebrow(tr(specialty ?? category.name).toUpperCase()),
+                const SizedBox(height: 4),
+                heading(name, size: 32),
+                if (city != null || rate != null) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      if (city != null) ...[
+                        artIcon('PinBerry', size: 15),
+                        const SizedBox(width: 5),
+                        Expanded(child: supporting(tr(city), size: 14)),
+                      ] else
+                        const Spacer(),
+                      if (rate != null)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: pink,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              artIcon('StarBerry', size: 14),
+                              const SizedBox(width: 4),
+                              Text(
+                                rate,
+                                style: const TextStyle(
+                                  color: ink,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 12),
+                supporting(description, size: 15),
+                if (price != null) ...[
+                  const SizedBox(height: 14),
+                  Surface(
+                    color: pink,
+                    outlined: false,
+                    radius: 16,
+                    padding: const EdgeInsets.all(14),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            tr('From {0}', [money(price)]),
+                            style: const TextStyle(
+                              color: berry,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                primary('Done', () => Navigator.pop(context)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _vendorCard(_Category category, Map<String, dynamic> item) {
+    final name = item['name'] as String;
+    final description = item['description'] as String;
+    final city = item['city'] as String?;
+    final price = item['price'] as int?;
+    final rate = item['rate'] as String?;
+    final specialty = item['specialty'] as String?;
+    final thumb = item['photo'] as String?;
+    final inCity = city == widget.plan.city;
+    return Surface(
+      radius: 20,
+      onTap: () => _showDetails(category, item),
+      padding: const EdgeInsets.all(14),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (final listing in item.listings) ...[
-            section(listing['name'] as String, size: 17),
-            supporting(listing['description'] as String),
-            gap,
-          ],
-        ],
-      );
-    }
-
-    Future<void> viewCategory(_Category item) => showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(tr(item.name)),
-        content: SingleChildScrollView(child: listings(item)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(tr('Done')),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (thumb != null)
+                photo(thumb, width: 64, height: 64, radius: 14)
+              else
+                Container(
+                  width: 52,
+                  height: 52,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: category.color,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: artIcon(category.icon, size: 22),
+                ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (specialty != null) ...[
+                      eyebrow(tr(specialty).toUpperCase()),
+                      const SizedBox(height: 2),
+                    ],
+                    section(name, size: 18),
+                    if (city != null) ...[
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          artIcon('PinBerry', size: 14),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: supporting(
+                              inCity
+                                  ? '${tr(city)} · ${tr('Your city')}'
+                                  : tr(city),
+                              size: 13,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (rate != null) ...[
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: pink,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      artIcon('StarBerry', size: 14),
+                      const SizedBox(width: 4),
+                      Text(
+                        rate,
+                        style: const TextStyle(
+                          color: ink,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
           ),
+          const SizedBox(height: 10),
+          supporting(description, size: 14),
+          if (price != null) ...[
+            const Divider(color: border, height: 18),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    tr('From {0}', [money(price)]),
+                    style: const TextStyle(
+                      color: berry,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                Text(
+                  tr('View details'),
+                  style: const TextStyle(
+                    color: ink,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                artIcon('ChevronMuted', size: 16),
+              ],
+            ),
+          ],
         ],
       ),
     );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final active = selected == null
+        ? null
+        : widget.categories.where((c) => c.name == selected).firstOrNull;
+    final visible = active == null ? widget.categories : [active];
     return Column(
       children: [
-        screenHeader('Explore', back),
+        screenHeader('Explore', widget.back),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.fromLTRB(24, 4, 24, 10),
+          child: Row(
+            children: [
+              pill(
+                'All',
+                selected: selected == null,
+                onTap: () => setState(() => selected = null),
+              ),
+              for (final item in widget.categories) ...[
+                const SizedBox(width: 8),
+                pill(
+                  item.name,
+                  selected: selected == item.name,
+                  onTap: () => setState(() => selected = item.name),
+                ),
+              ],
+            ],
+          ),
+        ),
         Expanded(
-          child: screenScroll([
-            heading('Wedding vendors', size: 43),
+          child: KeyedSubtree(
+            key: ValueKey(selected),
+            child: screenScroll([
+            heading('Wedding vendors', size: 40),
             const SizedBox(height: 4),
             supporting('Find the people who bring your day together.'),
-            const SizedBox(height: 23),
-            photo('florals', width: double.infinity, height: 193, radius: 22),
-            const SizedBox(height: 30),
-            for (final item in _categories.skip(1)) ...[
-              menuRow(
-                item.name,
-                item.description,
-                item.icon,
-                item.color,
-                () => viewCategory(item),
+            const SizedBox(height: 16),
+            Surface(
+              radius: 22,
+              outlined: false,
+              child: Stack(
+                children: [
+                  photo(
+                    _bannerPhoto(active),
+                    width: double.infinity,
+                    height: 164,
+                  ),
+                  Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            const Color(0x001f0c1b),
+                            const Color(0x551f0c1b),
+                            const Color(0xdf1f0c1b),
+                          ],
+                          stops: const [0, .45, 1],
+                        ),
+                      ),
+                    ),
+                  ),
+                  PositionedDirectional(
+                    start: 18,
+                    end: 18,
+                    bottom: 16,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        eyebrow(
+                          tr(
+                            active == null ? 'Browse by category' : active.name,
+                          ).toUpperCase(),
+                          color: peach,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          active == null
+                              ? tr('{0} categories', [widget.categories.length])
+                              : tr('{0} services', [active.listings.length]),
+                          style: const TextStyle(
+                            color: white,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+            for (final item in visible) ...[
+              Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: item.color,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: artIcon(item.icon, size: 20),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        section(item.name, size: 20),
+                        supporting(item.description, size: 13),
+                      ],
+                    ),
+                  ),
+                  if (item.listings.isNotEmpty)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: pink,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        '${item.listings.length}',
+                        style: const TextStyle(
+                          color: berry,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                ],
               ),
               gap,
-              if (item.name == category) ...[listings(item), gap],
+              if (item.listings.isEmpty)
+                Surface(
+                  padding: const EdgeInsets.all(16),
+                  child: supporting(
+                    tr('No listings for {0} yet.', [tr(item.name)]),
+                  ),
+                )
+              else
+                for (final listing in _ordered(item.listings)) ...[
+                  _vendorCard(item, listing),
+                  gap,
+                ],
+              const SizedBox(height: 8),
             ],
           ], top: 8),
+          ),
         ),
       ],
     );

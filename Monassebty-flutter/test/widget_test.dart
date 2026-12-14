@@ -402,6 +402,34 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Vendor categories show rich cards, switch tabs and open details', (
+    tester,
+  ) async {
+    await launch(tester, size: const Size(320, 640));
+    await tap(tester, find.text('Flowers'));
+    expect(find.text('4 services'), findsOneWidget);
+    expect(find.text('Atelier Jasmin'), findsOneWidget);
+    await tap(tester, find.text('Atelier Jasmin'));
+    expect(find.byType(Dialog), findsOneWidget);
+    await tap(tester, find.text('Done'));
+    await tester.scrollUntilVisible(
+      find.text('Rose du Sud'),
+      150,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(find.text('Rose du Sud'), findsOneWidget);
+    await tap(tester, find.text('Photography'));
+    expect(find.text('Maison Iris'), findsOneWidget);
+    await tap(tester, find.text('Catering'));
+    expect(find.text('Dar Al-Diyafa'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('The quote form rejects oversized messages', (tester) async {
     final plan = await launch(tester);
     plan.setDate(today);

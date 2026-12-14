@@ -101,6 +101,71 @@ const Map<String, (String, String)> _translations = {
     'Trouvez les professionnels de votre mariage.',
     'ابحث عن فريق تنظيم زفافك.',
   ),
+  'All': ('Tous', 'الكل'),
+  'Your city': ('Votre ville', 'مدينتك'),
+  'View details': ('Voir les détails', 'عرض التفاصيل'),
+  '{0} categories': ('{0} catégories', '{0} فئات'),
+  '{0} services': ('{0} services', '{0} خدمات'),
+  'Traditional banquet': ('Banquet traditionnel', 'وليمة تقليدية'),
+  'Royal reception dining': ('Réception royale', 'ضيافة ملكية'),
+  'Garden & riad menus': ('Menus jardin & riad', 'قوائم الحدائق والرياض'),
+  'Cocktail & dinner': ('Cocktail & dîner', 'استقبال وعشاء'),
+  'Photo & 4K cinema': ('Photo & cinéma 4K', 'تصوير وفيديو 4K'),
+  'Editorial portraits': ('Portraits éditoriaux', 'صور احترافية'),
+  'Riad & sunset shoots': ('Séances riad & coucher du soleil', 'جلسات رياض وغروب'),
+  'Photo & instant prints': ('Photo & tirages instantanés', 'تصوير وطباعة فورية'),
+  'Bridal & stage florals': ('Bouquets & décor de scène', 'باقات العروس وزينة المنصة'),
+  'Arch & aisle design': ('Arches & allée de cérémonie', 'تصميم الأقواس والممرات'),
+  'Courtyard decor': ('Décoration de patio', 'تنسيق الأفنية والحدائق'),
+  'Bouquets & table styling': ('Bouquets & art de la table', 'باقات وتنسيق الطاولات'),
+  'Three-course Moroccan wedding feast with pastilla, mechoui, and mint tea service for 150+ guests.': (
+    'Menu marocain en trois services avec pastilla, méchoui et thé à la menthe pour 150+ invités.',
+    'وليمة زفاف مغربية من ثلاثة أطباق تشمل البسطيلة والمشوي وخدمة الشاي لأكثر من 150 ضيفاً.',
+  ),
+  'Full-service bridal reception catering with live pastry stations and uniformed table staff.': (
+    'Service traiteur complet avec ateliers de pâtisserie et équipe de salle en uniforme.',
+    'خدمة تموين متكاملة لحفلات الزفاف مع ركن حلويات مباشر وطاقم تقديم محترف.',
+  ),
+  'Seasonal Moroccan and Mediterranean plated menus tailored for garden and courtyard weddings.': (
+    'Menus de saison marocains et méditerranéens pensés pour les mariages en jardin ou riad.',
+    'قوائم موسمية مغربية ومتوسطية مصممة خصيصاً لحفلات الحدائق والرياض.',
+  ),
+  'Welcome tea reception, Moroccan sweets buffet, and late-night dinner service.': (
+    'Accueil au thé, buffet de pâtisseries marocaines et service du dîner en soirée.',
+    'استقبال بالشاي وبوفيه حلويات مغربية وخدمة عشاء مسائية متكاملة.',
+  ),
+  'Full-day wedding photography, aerial venue coverage, and a highlight film.': (
+    'Reportage photo complet, vues aériennes du lieu et film récapitulatif.',
+    'تغطية تصوير كاملة طوال اليوم مع تصوير جوي وفيلم ملخص للحفل.',
+  ),
+  'Two-photographer documentary coverage from bridal preparation through the evening celebration.': (
+    'Deux photographes des préparatifs de la mariée jusqu’à la fin de la soirée.',
+    'تغطية بمصورَين من تحضيرات العروس حتى نهاية السهرة.',
+  ),
+  'Natural-light couple portraits, family group sessions, and linen-bound printed albums.': (
+    'Portraits en lumière naturelle, photos de famille et albums reliés en lin.',
+    'صور للزوجين بإضاءة طبيعية وجلسات عائلية مع ألبومات مطبوعة فاخرة.',
+  ),
+  'Ceremony and reception coverage with a next-day preview gallery and guest photo prints.': (
+    'Couverture de la cérémonie avec galerie dès le lendemain et tirages pour les invités.',
+    'تغطية الحفل والاستقبال مع معرض صور في اليوم التالي وطباعة فورية للضيوف.',
+  ),
+  'Custom bridal bouquets, amariya floral styling, and candlelit table centerpieces.': (
+    'Bouquets sur mesure, décoration florale de l’amariya et centres de table aux bougies.',
+    'باقات عروس مخصصة وتزيين العمارية بالزهور وتنسيقات طاولات بالشموع.',
+  ),
+  'Seasonal rose and greenery ceremony arches, entrance installations, and table runners.': (
+    'Arches de roses et feuillages de saison, décors d’entrée et chemins de table.',
+    'أقواس ورود ونباتات موسمية وتنسيق المداخل ومفارش الطاولات.',
+  ),
+  'Fragrant citrus blossom and peony arrangements styled for open-air riad dinners.': (
+    'Compositions parfumées de fleur d’oranger et pivoines pour dîners en plein air.',
+    'تنسيقات عطرة من زهر البرتقال والفاوانيا المصممة لحفلات الرياض المفتوحة.',
+  ),
+  'Coordinated bridal party florals, sweetheart table arches, and brass candle styling.': (
+    'Fleurs assorties pour le cortège, arche d’honneur et bougeoirs en laiton.',
+    'تنسيقات متناسقة لباقات الحفل وقوس منصة العروسين مع شمعدانات نحاسية.',
+  ),
   'Up to {0} guests': ('Jusqu’à {0} invités', 'حتى {0} ضيف'),
   'From {0}': ('À partir de {0}', 'ابتداء من {0}'),
   'Remove {0} from saved venues': (
