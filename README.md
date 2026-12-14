@@ -2,12 +2,7 @@
 
 Monasebty is a mobile-first wedding planning and venue marketplace concept for Casablanca, Morocco. It combines vendor discovery, venue filtering and saved venues with a personal wedding checklist, budget tracker, guest planner, and quote-request workflow.
 
-The repository contains:
-
-- a Flutter application for Android, iOS, and web;
-- a TypeScript/Fastify REST API;
-- PostgreSQL persistence through Prisma;
-- Docker Compose configuration for local PostgreSQL development.
+The Flutter app runs on Android, iOS and web. Its TypeScript backend uses a Fastify gateway, three HTTP services and local JSON files.
 
 > Monasebty is a product concept and demo. The venue catalog, prices, ratings, and vendor categories are sample data. The frontend does not send messages or contact vendors.
 
@@ -52,7 +47,7 @@ The repository contains:
 ### Wedding planning
 
 - Set and update the wedding date.
-- Track a four-item planning checklist.
+- Track a configurable planning checklist.
 - Manage estimated costs for venue, catering, and photography.
 - Organize guests into family, friends, and other-guests groups.
 - View combined budget and guest totals.
@@ -75,11 +70,9 @@ The repository contains:
 | Client state | `ChangeNotifier` and `AnimatedBuilder` |
 | Client persistence | `shared_preferences` |
 | HTTP client | Dart `http` package |
-| API | Node.js 20+, TypeScript, Fastify 5 |
+| API | Node.js 20.12+, TypeScript, Fastify 5 |
 | Validation | Zod |
-| Database | PostgreSQL 16 |
-| ORM and migrations | Prisma 6 |
-| Local database | Docker Compose |
+| Storage | Local JSON documents |
 | Security middleware | Helmet and CORS |
 | Rate limiting | Fastify rate-limit |
 
@@ -107,12 +100,14 @@ Monasebty/
 │   └── web/
 └── backend/
     ├── src/
-    │   └── server.ts        # Fastify routes and server configuration
-    ├── prisma/
-    │   ├── schema.prisma
-    │   ├── seed.ts
-    │   └── migrations/
-    ├── docker-compose.yml
+    │   ├── server.ts        # Listener configuration
+    │   ├── gateway.ts       # Public REST API
+    │   ├── catalog/         # Venue and category MVC
+    │   ├── planner/         # Planner MVC
+    │   ├── quotes/          # Quote MVC
+    │   └── shared/          # HTTP and file helpers
+    ├── data/                # Catalog and planner defaults
+    ├── test/                # HTTP integration tests
     ├── package.json
     └── .env.example
 ```
@@ -120,35 +115,16 @@ Monasebty/
 ## Architecture
 
 ```text
-Flutter client
-  ├── UI screens and navigation
-  ├── Shared Plan/ChangeNotifier state
-  ├── SharedPreferences offline cache
-  └── MonasebtyApi HTTP client
-             │
-             │ X-Planner-Id + JSON
-             ▼
-Fastify REST API
-  ├── Zod request validation
-  ├── Venue, planner, and quote routes
-  ├── Helmet, CORS, and rate limiting
-  └── Prisma ORM
-             │
-             ▼
-PostgreSQL database
+Flutter client and offline cache
+         │ JSON over HTTP
+         ▼
+Fastify gateway
+  ├── Catalog service ── catalog.json
+  ├── Planner service ── defaults.json and planners/<uuid>.json
+  └── Quotes service  ── quotes/<uuid>.json
 ```
 
-At startup, the Flutter app creates or loads an installation-specific UUID in SharedPreferences. It then attempts to load venues and planner data from the API. API failures fall back to the local plan and planning mutations remain available on the device.
-
-The database stores:
-
-- venue and vendor category records;
-- saved venues;
-- checklist tasks;
-- budget items;
-- guest groups;
-- wedding date;
-- quote requests.
+The gateway combines planner state and quote history. The planner and quote services validate venue IDs against the catalog over HTTP. Each service can run separately. See the [backend guide](backend/README.md) for ports, environment settings and data formats.
 
 ## Prerequisites
 
@@ -172,38 +148,22 @@ dart --version
 
 ### Backend
 
-- Node.js 20 or later
-- npm
-- Docker with Docker Compose
-
-Verify them:
-
-```powershell
-node --version
-npm --version
-docker --version
-docker compose version
-```
+Install Node.js 20.12 or later and npm.
 
 ## Quick start
 
-Run the database and API:
+From the repository root, start the API and services.
 
-```powershell
-cd "C:\Users\medbe\Desktop\proj\Monassebty Mobile\backend"
-Copy-Item .env.example .env
-docker compose up -d postgres
-npm install
-npm run db:generate
-npm run db:migrate
-npm run db:seed
+```sh
+cd backend
+npm ci
 npm run dev
 ```
 
 In another terminal, run the Flutter app:
 
 ```powershell
-cd "C:\Users\medbe\Desktop\proj\Monassebty Mobile\Monassebty-flutter"
+cd Monassebty-flutter
 flutter pub get
 flutter run
 ```
@@ -215,7 +175,7 @@ The API is available at `http://localhost:8080`, and its health endpoint is `htt
 Install packages:
 
 ```powershell
-cd "C:\Users\medbe\Desktop\proj\Monassebty Mobile\Monassebty-flutter"
+cd Monassebty-flutter
 flutter pub get
 ```
 
@@ -280,69 +240,7 @@ flutter run --dart-define=API_BASE_URL=http://192.168.1.25:8080/api/v1
 
 ## Running the backend
 
-Copy the environment template:
-
-```powershell
-cd "C:\Users\medbe\Desktop\proj\Monassebty Mobile\backend"
-Copy-Item .env.example .env
-```
-
-Start PostgreSQL:
-
-```powershell
-docker compose up -d postgres
-docker compose ps
-docker compose logs -f postgres
-```
-
-Install dependencies and initialize Prisma:
-
-```powershell
-npm install
-npm run db:generate
-npm run db:migrate
-npm run db:seed
-```
-
-Development server with file watching:
-
-```powershell
-npm run dev
-```
-
-Stop local infrastructure:
-
-```powershell
-docker compose down
-```
-
-To also remove the PostgreSQL volume:
-
-```powershell
-docker compose down -v
-```
-
-Do not use `down -v` if you need to preserve local planning or quote data.
-
-### Backend environment variables
-
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `DATABASE_URL` | Example local PostgreSQL URL | PostgreSQL connection string |
-| `HOST` | `0.0.0.0` | API bind address |
-| `PORT` | `8080` | API listen port |
-| `CORS_ORIGINS` | Empty | Comma-separated browser origins; empty allows local/development origins |
-| `LOG_LEVEL` | `info` | Fastify and application log level |
-
-Example local `.env`:
-
-```dotenv
-DATABASE_URL="postgresql://monasebty:monasebty@localhost:5432/monasebty?schema=public"
-HOST="0.0.0.0"
-PORT="8080"
-CORS_ORIGINS=""
-LOG_LEVEL="info"
-```
+The gateway listens on port 8080 by default. Copy `backend/.env.example` to `backend/.env` to customize the ports, data directory, allowed browser origins or service selection. The [backend guide](backend/README.md) covers independent processes and JSON storage.
 
 ## API configuration
 
@@ -365,6 +263,8 @@ The API URL must be reachable from the device or browser running the app.
 | Method | Path | Description |
 | --- | --- | --- |
 | `GET` | `/health` | API process health check |
+| `GET` | `/ready` | Check service connectivity |
+| `GET` | `/api/v1/catalog` | Retrieve location, venues and vendor categories together |
 | `GET` | `/api/v1/venues` | Search and filter venues |
 | `GET` | `/api/v1/venues/:id` | Get one venue |
 | `GET` | `/api/v1/vendor-categories` | List vendor categories |
@@ -441,26 +341,18 @@ If the API is unavailable:
 - quote submission still confirms locally;
 - planner changes are retried when the API becomes available.
 
-If local state and remote state differ, startup behavior depends on whether a local snapshot already exists. When a local snapshot exists, the app sends it to the API and then loads the server result. API errors are logged locally and do not prevent the app from opening.
+The app refreshes venues, categories, checklist metadata and planner data at startup. Pending local edits are retried against the current checklist by task ID. A clean cache follows server changes. The first offline launch uses `assets/offline.json`.
 
 ### Data model
 
-Prisma relationships include:
-
-- `Planner` → saved venues;
-- `Planner` → checklist tasks;
-- `Planner` → budget items;
-- `Planner` → guest groups;
-- `Planner` → quote requests;
-- `Venue` → quote requests;
-- cascaded deletion for dependent planner records.
+The catalog and initial planner values come from `backend/data/catalog.json` and `backend/data/defaults.json`. The planner and quote services each own a directory of per-installation JSON files. Use one writer per service and keep these directories private.
 
 ## Testing and quality checks
 
 ### Flutter checks
 
 ```powershell
-cd "C:\Users\medbe\Desktop\proj\Monassebty Mobile\Monassebty-flutter"
+cd Monassebty-flutter
 flutter analyze
 flutter test
 flutter test test\widget_test.dart
@@ -481,16 +373,11 @@ The widget test suite covers:
 
 ### Backend checks
 
-```powershell
-cd "C:\Users\medbe\Desktop\proj\Monassebty Mobile\backend"
+```sh
+cd backend
+npm ci
 npm run build
-```
-
-Validate the API manually:
-
-```powershell
-Invoke-RestMethod "http://localhost:8080/health"
-Invoke-RestMethod "http://localhost:8080/api/v1/venues"
+npm test
 ```
 
 ## Building for production
@@ -498,7 +385,7 @@ Invoke-RestMethod "http://localhost:8080/api/v1/venues"
 ### Android APK
 
 ```powershell
-cd "C:\Users\medbe\Desktop\proj\Monassebty Mobile\Monassebty-flutter"
+cd Monassebty-flutter
 flutter build apk --release --dart-define=API_BASE_URL=https://api.example.com/api/v1
 ```
 
@@ -533,15 +420,14 @@ Then open `ios/Runner.xcworkspace` in Xcode for signing and App Store submission
 
 ### Backend
 
-```powershell
-cd "C:\Users\medbe\Desktop\proj\Monassebty Mobile\backend"
+```sh
+cd backend
+npm ci
 npm run build
-npm run db:generate
-npm run db:migrate
 npm start
 ```
 
-In production, set the real `DATABASE_URL`, `CORS_ORIGINS`, and `LOG_LEVEL` as deployment environment variables. `npm start` runs `node dist/src/server.js`.
+This runs the compiled demo with local JSON storage. Keep the data directory on persistent storage.
 
 ## Security and privacy
 
@@ -549,10 +435,9 @@ Before production use:
 
 - replace planner UUID headers with real user authentication;
 - authorize each planner, quote request, and mutation by account;
-- use HTTPS for the Flutter API URL and database connection;
+- use HTTPS for the Flutter API URL;
 - restrict `CORS_ORIGINS` to exact deployed origins;
-- configure database TLS and network restrictions;
-- rotate database credentials;
+- restrict access to internal services and private files;
 - add privacy terms, consent, retention, and deletion policies;
 - avoid storing or logging unnecessary email and quote message data;
 - add server-side ownership checks for every planner resource;
@@ -578,7 +463,7 @@ The current planner ID is not an authentication credential. Anyone who knows ano
 
 Check that:
 
-- Docker PostgreSQL is running;
+- the gateway and three services are running and `/ready` responds;
 - the API listens on port `8080`;
 - `/health` responds;
 - the physical device can reach the API host;
@@ -593,34 +478,9 @@ Use `10.0.2.2` instead of `localhost`:
 flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8080/api/v1
 ```
 
-### PostgreSQL container does not start
+### JSON data errors
 
-Inspect its status and logs:
-
-```powershell
-docker compose ps
-docker compose logs postgres
-docker compose down
-docker compose up -d postgres
-```
-
-### Prisma migration or client errors
-
-Regenerate the client and apply migrations:
-
-```powershell
-npm run db:generate
-npm run db:migrate
-```
-
-For a fresh local database:
-
-```powershell
-docker compose down -v
-docker compose up -d postgres
-npm run db:migrate
-npm run db:seed
-```
+Check the service logs, validate both JSON templates in `DATA_DIR` and confirm write access to the planner and quote directories. Back up malformed documents before repairing them.
 
 ### Flutter dependency or build cache issues
 

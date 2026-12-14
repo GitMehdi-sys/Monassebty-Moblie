@@ -83,6 +83,11 @@ Widget photo(String name, {double radius = 0, double? width, double? height}) =>
       borderRadius: BorderRadius.circular(radius),
       child: Image.asset(
         'assets/photos/$name.png',
+        errorBuilder: (_, _, _) => SizedBox(
+          width: width,
+          height: height,
+          child: const ColoredBox(color: peach),
+        ),
         width: width,
         height: height,
         fit: BoxFit.cover,

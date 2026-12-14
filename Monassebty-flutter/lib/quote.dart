@@ -270,7 +270,7 @@ extension _QuoteConfirmation on _ShellState {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14),
             child: supporting(
-              'Your request for ${request.venue.name} was saved to your wedding plan. The venue is not contacted in this demo.',
+              'Your request for ${plan.venueById(request.venueId)?.name ?? request.venueId} was saved to your wedding plan. The venue is not contacted in this demo.',
               size: 17,
               align: TextAlign.center,
             ),

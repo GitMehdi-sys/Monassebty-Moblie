@@ -115,20 +115,8 @@ extension _Planner on _ShellState {
       );
 
   Widget checklist() {
-    final titles = [
-      'Set the wedding date',
-      'Choose a venue',
-      'Confirm the guest list',
-      'Book a photographer',
-    ];
-    final subtitles = [
-      dateLabel(plan.date),
-      'Compare your saved venues',
-      'Review your guest count',
-      'Browse wedding vendors',
-    ];
     return plannerPage('Checklist', progressLabel, [
-      for (final (index, title) in titles.indexed) ...[
+      for (final (index, task) in plan.checklist.indexed) ...[
         Surface(
           child: Semantics(
             checked: plan.tasks[index],
@@ -161,9 +149,13 @@ extension _Planner on _ShellState {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          section(title, size: 16),
+                          section(task['title'] as String, size: 16),
                           const SizedBox(height: 4),
-                          supporting(subtitles[index]),
+                          supporting(
+                            task['id'] == 'date'
+                                ? dateLabel(plan.date)
+                                : task['subtitle'] as String,
+                          ),
                         ],
                       ),
                     ),
@@ -323,13 +315,22 @@ extension _Planner on _ShellState {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  photo(request.venue.photo, width: 77, height: 67, radius: 10),
+                  photo(
+                    plan.venueById(request.venueId)?.photo ?? 'dinner',
+                    width: 77,
+                    height: 67,
+                    radius: 10,
+                  ),
                   const SizedBox(width: 13),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        section(request.venue.name, size: 17),
+                        section(
+                          plan.venueById(request.venueId)?.name ??
+                              request.venueId,
+                          size: 17,
+                        ),
                         const SizedBox(height: 5),
                         supporting(
                           '${dateLabel(request.date)} · ${request.guests} guests',
@@ -367,7 +368,7 @@ extension _Planner on _ShellState {
   Future<void> _requestDetails(QuoteRequest request) => showDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
-      title: Text(request.venue.name),
+      title: Text(plan.venueById(request.venueId)?.name ?? request.venueId),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -441,10 +442,10 @@ extension _Planner on _ShellState {
     const SizedBox(height: 10),
     menuRow(
       'Location',
-      'Casablanca, Morocco',
+      '${plan.city}, ${plan.country}',
       'PinInk',
       peach,
-      () => _showLocation(context),
+      () => _showLocation(context, plan),
     ),
     const SizedBox(height: 10),
     menuRow(

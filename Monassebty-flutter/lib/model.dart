@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
@@ -43,35 +44,6 @@ class Venue {
   String get rating => '$rate ($reviews)';
 }
 
-List<Venue> venues = [
-  Venue(
-    'riad',
-    'Riad Les Orangers',
-    'Casablanca',
-    'Garden riad',
-    'garden',
-    ['dinner', 'garden', 'florals'],
-    180,
-    '4.9',
-    32,
-    18000,
-    'A leafy courtyard with indoor dining and a late-night dance floor.',
-  ),
-  Venue(
-    'terrace',
-    'Terrasse Atlantique',
-    'Ain Diab',
-    'Oceanfront terrace',
-    'terrace',
-    ['garden', 'terrace', 'florals'],
-    240,
-    '4.8',
-    21,
-    24000,
-    'An open-air terrace with Atlantic views and a covered dining pavilion.',
-  ),
-];
-
 enum Capacity {
   any('Any', null),
   small('Up to 100', 100),
@@ -103,9 +75,10 @@ class VenueFilters {
   final int minimum;
   final int? maximum;
 
-  List<Venue> results(String query) => venues.where((venue) {
-    final words = '${venue.name} ${venue.area} ${venue.type} Casablanca'
-        .toLowerCase();
+  List<Venue> results(String query, List<Venue> venues) => venues.where((
+    venue,
+  ) {
+    final words = '${venue.name} ${venue.area} ${venue.type}'.toLowerCase();
     return query.toLowerCase().split(RegExp(r'\s+')).every(words.contains) &&
         capacity.matches(venue.capacity) &&
         venue.price >= minimum &&
@@ -126,8 +99,6 @@ class QuoteRequest {
   final DateTime date;
   final int guests;
 
-  Venue get venue => venues.firstWhere((venue) => venue.id == venueId);
-
   Map<String, Object> toJson() => {
     'venue': venueId,
     'date': date.toIso8601String().substring(0, 10),
@@ -146,23 +117,47 @@ class QuoteRequest {
 }
 
 class Plan extends ChangeNotifier {
-  Plan(this.preferences, [this.api]);
+  Plan.fromSnapshot(Map<String, dynamic> data, [this.preferences, this.api])
+    : city = data['city'] as String,
+      country = data['country'] as String,
+      _venues = (data['venues'] as List).cast<Map<String, dynamic>>(),
+      categories = (data['categories'] as List).cast<Map<String, dynamic>>(),
+      checklist = (data['checklist'] as List).cast<Map<String, dynamic>>(),
+      saved = (data['saved'] as List).cast<String>().toSet(),
+      tasks = List<bool>.from(data['tasks'] as List),
+      budget = Map<String, int>.from(data['budget'] as Map),
+      groups = Map<String, int>.from(data['groups'] as Map),
+      date = DateTime.parse(data['date'] as String),
+      requests = (data['requests'] as List)
+          .cast<Map<String, dynamic>>()
+          .map(QuoteRequest.fromJson)
+          .toList() {
+    if (tasks.isEmpty || tasks.length != checklist.length) {
+      throw const FormatException('Invalid checklist');
+    }
+    venues = _venues.map(Venue.fromJson).toList();
+  }
+
   final SharedPreferencesAsync? preferences;
   final MonasebtyApi? api;
   static const storageKey = 'monasebty.concept.v1';
   static const plannerIdKey = 'monasebty.planner_id.v1';
 
-  final saved = <String>{'riad'};
-  final tasks = <bool>[true, false, false, false];
-  final budget = <String, int>{
-    'Venue': 30000,
-    'Catering': 35000,
-    'Photography': 10000,
-  };
-  final groups = <String, int>{'Family': 80, 'Friends': 50, 'Other guests': 20};
-  final requests = <QuoteRequest>[];
-  DateTime date = DateTime(2027, 5, 17);
+  final String city, country;
+  final List<Map<String, dynamic>> _venues, categories, checklist;
+  late final List<Venue> venues;
+  final Set<String> saved;
+  final List<bool> tasks;
+  final Map<String, int> budget, groups;
+  final List<QuoteRequest> requests;
+  DateTime date;
+  bool _dirty = false;
   Future<void> _pending = Future.value();
+
+  Venue? venueById(String id) =>
+      venues.where((item) => item.id == id).firstOrNull;
+  List<String> get taskIds =>
+      checklist.map((task) => task['id'] as String).toList();
 
   int get tasksDone => tasks.where((complete) => complete).length;
   int get estimatedBudget =>
@@ -176,97 +171,95 @@ class Plan extends ChangeNotifier {
       plannerId = _newPlannerId();
       await preferences.setString(plannerIdKey, plannerId);
     }
-    final plan = Plan(preferences, MonasebtyApi(plannerId));
+    return restore(preferences, MonasebtyApi(plannerId));
+  }
+
+  static Future<Plan> restore(
+    SharedPreferencesAsync preferences,
+    MonasebtyApi api,
+  ) async {
+    final fallback = jsonDecode(
+      await rootBundle.loadString('assets/offline.json'),
+    ) as Map<String, dynamic>;
+    var local = Plan.fromSnapshot(fallback, preferences, api);
     try {
-      final stored = await plan.preferences!.getString(storageKey);
+      final stored = await preferences.getString(storageKey);
       if (stored != null) {
         final data = jsonDecode(stored) as Map<String, dynamic>;
-        final savedIds = (data['saved'] as List).cast<String>();
-        final storedTasks = (data['tasks'] as List).cast<bool>();
-        final storedBudget = (data['budget'] as Map).cast<String, int>();
-        final storedGroups = (data['groups'] as Map).cast<String, int>();
-        final storedRequests = (data['requests'] as List)
-            .map((entry) => QuoteRequest.fromJson(entry as Map<String, dynamic>))
-            .toList();
-        final storedDate = DateTime.parse(data['date'] as String);
-        plan.saved
-          ..clear()
-          ..addAll(savedIds.where((id) => venues.any((venue) => venue.id == id)));
-        for (var i = 0; i < plan.tasks.length && i < storedTasks.length; i++) {
-          plan.tasks[i] = storedTasks[i];
-        }
-        for (final key in plan.budget.keys.toList()) {
-          plan.budget[key] = storedBudget[key] ?? plan.budget[key]!;
-        }
-        for (final key in plan.groups.keys.toList()) {
-          plan.groups[key] = storedGroups[key] ?? plan.groups[key]!;
-        }
-        plan.requests.addAll(
-          storedRequests.where(
-            (request) => venues.any((venue) => venue.id == request.venueId),
-          ),
-        );
-        plan.date = storedDate;
+        // Older snapshots only contain the user's planner fields.
+        local = Plan.fromSnapshot({...fallback, ...data}, preferences, api);
+        local._dirty = data['dirty'] as bool? ?? true;
       }
     } catch (error) {
-      debugPrint('Could not restore the local Monasebty plan: $error');
+      debugPrint('Could not restore local plan: $error');
     }
+
     try {
-      venues = (await plan.api!.loadVenues()).map(Venue.fromJson).toList();
-      final localRequests = [...plan.requests];
-      if (await preferences.getString(storageKey) != null) {
-        await plan.api!.savePlanner(plan._snapshot());
-        plan._applyRemote(await plan.api!.loadPlanner());
-      } else {
-        plan._applyRemote(await plan.api!.loadPlanner());
+      final remote = Plan.fromSnapshot(
+        await api.loadSnapshot(),
+        preferences,
+        api,
+      );
+      if (local._dirty) {
+        remote._mergeOfflineChanges(local);
       }
-      for (final request in localRequests) {
-        if (!plan.requests.any((saved) => _sameRequest(saved, request))) {
+      for (final request in local.requests) {
+        if (!remote.requests.any((saved) => _sameRequest(saved, request))) {
           try {
-            await plan.api!.createQuote(request.toJson());
-            plan.requests.add(request);
+            await api.createQuote(request.toJson());
           } catch (error) {
             debugPrint('Could not sync an offline quote request: $error');
-            plan.requests.add(request);
           }
+          remote.requests.add(request);
         }
       }
-      await plan._persistLocal();
+      if (local._dirty) {
+        await remote._persist();
+      } else {
+        await remote._persistLocal();
+      }
+      return remote;
     } catch (error) {
       debugPrint('Planner API unavailable; using the saved local plan: $error');
+      return local;
     }
-    return plan;
+  }
+
+  void _mergeOfflineChanges(Plan local) {
+    date = local.date;
+    saved
+      ..clear()
+      ..addAll(local.saved.where((id) => venueById(id) != null));
+    final completion = Map.fromIterables(local.taskIds, local.tasks);
+    for (final (index, id) in taskIds.indexed) {
+      tasks[index] = completion[id] ?? tasks[index];
+    }
+    budget
+      ..clear()
+      ..addAll(local.budget);
+    groups
+      ..clear()
+      ..addAll(local.groups);
   }
 
   static bool _sameRequest(QuoteRequest a, QuoteRequest b) =>
       a.venueId == b.venueId &&
-      a.date.year == b.date.year && a.date.month == b.date.month && a.date.day == b.date.day &&
-      a.guests == b.guests && a.email == b.email && a.message == b.message;
+      a.date.year == b.date.year &&
+      a.date.month == b.date.month &&
+      a.date.day == b.date.day &&
+      a.guests == b.guests &&
+      a.email == b.email &&
+      a.message == b.message;
 
   static String _newPlannerId() {
     final random = Random.secure();
     final bytes = List<int>.generate(16, (_) => random.nextInt(256));
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    final hex = bytes.map((value) => value.toRadixString(16).padLeft(2, '0')).join();
+    final hex = bytes
+        .map((value) => value.toRadixString(16).padLeft(2, '0'))
+        .join();
     return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
-  }
-
-  void _applyRemote(Map<String, dynamic> data) {
-    saved..clear()..addAll((data['saved'] as List).cast<String>());
-    final storedTasks = (data['tasks'] as List).cast<bool>();
-    for (var i = 0; i < tasks.length && i < storedTasks.length; i++) {
-      tasks[i] = storedTasks[i];
-    }
-    final storedBudget = (data['budget'] as Map).map((key, value) => MapEntry(key as String, (value as num).toInt()));
-    budget..clear()..addAll(storedBudget);
-    final storedGroups = (data['groups'] as Map).map((key, value) => MapEntry(key as String, (value as num).toInt()));
-    groups..clear()..addAll(storedGroups);
-    requests
-      ..clear()
-      ..addAll((data['requests'] as List).map((entry) => QuoteRequest.fromJson(entry as Map<String, dynamic>)));
-    date = DateTime.parse(data['date'] as String);
-    notifyListeners();
   }
 
   void toggleSaved(Venue venue) {
@@ -281,7 +274,8 @@ class Plan extends ChangeNotifier {
 
   void setDate(DateTime value) {
     date = value;
-    tasks[0] = true;
+    final index = taskIds.indexOf('date');
+    if (index >= 0) tasks[index] = true;
     _commit();
   }
 
@@ -300,7 +294,9 @@ class Plan extends ChangeNotifier {
       try {
         await api?.createQuote(request.toJson());
       } catch (error) {
-        debugPrint('Quote API unavailable; saving the request on this device: $error');
+        debugPrint(
+          'Quote API unavailable; saving the request on this device: $error',
+        );
       }
       requests.insert(0, request);
       if (!await _persistLocal()) {
@@ -322,16 +318,29 @@ class Plan extends ChangeNotifier {
   }
 
   Map<String, Object?> _snapshot() => {
-      'saved': saved.toList(),
-      'tasks': tasks,
-      'budget': budget,
-      'groups': groups,
-      'date': date.toIso8601String().substring(0, 10),
-    };
+    'saved': saved.toList(),
+    'tasks': tasks,
+    'taskIds': taskIds,
+    'budget': budget,
+    'groups': groups,
+    'date': date.toIso8601String().substring(0, 10),
+  };
 
   Future<bool> _persistLocal() async {
     try {
-      await preferences?.setString(storageKey, jsonEncode({..._snapshot(), 'requests': requests.map((request) => request.toJson()).toList()}));
+      await preferences?.setString(
+        storageKey,
+        jsonEncode({
+          ..._snapshot(),
+          'city': city,
+          'country': country,
+          'venues': _venues,
+          'categories': categories,
+          'dirty': _dirty,
+          'checklist': checklist,
+          'requests': requests.map((request) => request.toJson()).toList(),
+        }),
+      );
       return true;
     } catch (error) {
       debugPrint('Could not persist the local Monasebty plan: $error');
@@ -340,11 +349,16 @@ class Plan extends ChangeNotifier {
   }
 
   Future<void> _persist() async {
+    _dirty = true;
     await _persistLocal();
     try {
       await api?.savePlanner(_snapshot());
+      _dirty = false;
+      await _persistLocal();
     } catch (error) {
-      debugPrint('Planner API unavailable; changes remain saved on this device: $error');
+      debugPrint(
+        'Planner API unavailable; changes remain saved on this device: $error',
+      );
     }
   }
 }
