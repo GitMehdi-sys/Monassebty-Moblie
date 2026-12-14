@@ -197,14 +197,36 @@ extension _Account on _ShellState {
           color: peach,
           outlined: false,
           padding: const EdgeInsets.all(14),
-          child: supporting('Your application is awaiting admin verification.'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              supporting('Your application is awaiting admin verification.'),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: sync,
+                icon: const Icon(Icons.refresh, size: 18),
+                label: Text(tr('Check status')),
+              ),
+            ],
+          ),
         ),
       if (plan.role == 'rejected')
         Surface(
           color: pink,
           outlined: false,
           padding: const EdgeInsets.all(14),
-          child: supporting('Vendor access was declined or revoked.'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              supporting('Vendor access was declined or revoked.'),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: sync,
+                icon: const Icon(Icons.refresh, size: 18),
+                label: Text(tr('Check status')),
+              ),
+            ],
+          ),
         ),
       if (plan.role == 'vendor') ...[
         menuRow(
@@ -784,382 +806,418 @@ class _VendorPageState extends State<_VendorPage> {
                 .cast<Map<String, dynamic>>()
                 .map(QuoteRequest.fromJson)
                 .toList();
-            if (activeTab == 1) {
-              return screenScroll([
-                supporting(
-                  'Choose a category and add, edit, or delete what you offer.',
-                ),
-                gap,
-                primary('Add listing', () => _openEditor()),
-                const SizedBox(height: 14),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    pill(
-                      'All',
-                      selected: categoryFilter == 'all',
-                      onTap: () => setState(() => categoryFilter = 'all'),
-                    ),
-                    pill(
-                      'Venues',
-                      selected: categoryFilter == 'venues',
-                      onTap: () => setState(() => categoryFilter = 'venues'),
-                    ),
-                    for (final cat in widget.plan.categories)
-                      pill(
-                        cat['name'] as String,
-                        selected: categoryFilter == cat['id'],
-                        onTap: () => setState(
-                          () => categoryFilter = cat['id'] as String,
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                if (venues.isEmpty && services.isEmpty)
-                  Surface(
-                    padding: const EdgeInsets.all(16),
-                    child: supporting(
-                      'No listings yet. Tap Add listing to publish your venue or service.',
-                    ),
-                  ),
-                if (categoryFilter == 'all' || categoryFilter == 'venues')
-                  for (final v in venues) ...[
-                    Surface(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          eyebrow(tr('Venues').toUpperCase()),
-                          const SizedBox(height: 4),
-                          section(v.name, size: 18),
-                          supporting(
-                            '${tr(v.city)} · ${money(v.price)} · ${tr('Up to {0} guests', [v.capacity])}',
-                          ),
-                          gap,
-                          Wrap(
-                            spacing: 8,
+            return AnimatedSwitcher(
+              duration: const Duration(milliseconds: 200),
+              child: activeTab == 1
+                  ? RefreshIndicator(
+                      key: const ValueKey('vendor-listings'),
+                      onRefresh: () async => refresh(),
+                      child: screenScroll([
+                        Surface(
+                          color: plum,
+                          outlined: false,
+                          radius: 20,
+                          padding: const EdgeInsets.all(16),
+                          child: Row(
                             children: [
-                              OutlinedButton(
-                                onPressed: busy
-                                    ? null
-                                    : () => _openEditor(
-                                        id: v.id,
-                                        initialCategory: 'venues',
-                                        initial: {
-                                          'name': v.name,
-                                          'city': v.city,
-                                          'price': v.price,
-                                          'capacity': v.capacity,
-                                          'type': v.type,
-                                          'description': v.description,
-                                          'photo': v.photo,
-                                        },
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    eyebrow('MY LISTINGS', color: peach),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      tr('{0} active listings', [
+                                        venues.length + services.length,
+                                      ]),
+                                      style: const TextStyle(
+                                        color: white,
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.w700,
                                       ),
-                                child: Text(tr('Edit')),
-                              ),
-                              TextButton(
-                                onPressed: busy
-                                    ? null
-                                    : () => _deleteListing(v.id, v.name),
-                                child: Text(
-                                  tr('Delete'),
-                                  style: const TextStyle(color: berry),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      tr(
+                                        'Choose a category and add, edit, or delete what you offer.',
+                                      ),
+                                      style: const TextStyle(
+                                        color: peach,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],
                           ),
-                        ],
-                      ),
-                    ),
-                    gap,
-                  ],
-                for (final entry in services)
-                  if (categoryFilter == 'all' ||
-                      categoryFilter == entry['category']) ...[
-                    () {
-                      final listing = entry['listing'] as Map<String, dynamic>;
-                      final catId = entry['category'] as String;
-                      final catName = entry['categoryName'] as String;
-                      final id = listing['id'] as String;
-                      final priceVal = (listing['price'] as num?)?.toInt();
-                      return Surface(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        ),
+                        gap,
+                        primary('Add listing', () => _openEditor()),
+                        const SizedBox(height: 14),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
                           children: [
-                            eyebrow(tr(catName).toUpperCase()),
-                            const SizedBox(height: 4),
-                            section(listing['name'] as String, size: 18),
-                            supporting(
-                              '${tr((listing['city'] as String?) ?? widget.plan.city)}${priceVal != null ? ' · ${money(priceVal)}' : ''}',
+                            pill(
+                              'All',
+                              selected: categoryFilter == 'all',
+                              onTap: () =>
+                                  setState(() => categoryFilter = 'all'),
                             ),
-                            gap,
-                            Wrap(
-                              spacing: 8,
-                              children: [
-                                OutlinedButton(
-                                  onPressed: busy
-                                      ? null
-                                      : () => _openEditor(
-                                          id: id,
-                                          initialCategory: catId,
-                                          initial: {
-                                            'name': listing['name'],
-                                            'city':
-                                                listing['city'] ??
-                                                widget.plan.city,
-                                            'price': priceVal ?? 0,
-                                            'specialty':
-                                                listing['specialty'] ?? '',
-                                            'description':
-                                                listing['description'],
-                                            'photo':
-                                                listing['photo'] ?? 'florals',
-                                          },
-                                        ),
-                                  child: Text(tr('Edit')),
-                                ),
-                                TextButton(
-                                  onPressed: busy
-                                      ? null
-                                      : () => _deleteListing(
-                                          id,
-                                          listing['name'] as String,
-                                        ),
-                                  child: Text(
-                                    tr('Delete'),
-                                    style: const TextStyle(color: berry),
-                                  ),
-                                ),
-                              ],
+                            pill(
+                              'Venues',
+                              selected: categoryFilter == 'venues',
+                              onTap: () =>
+                                  setState(() => categoryFilter = 'venues'),
                             ),
+                            for (final cat in widget.plan.categories)
+                              pill(
+                                cat['name'] as String,
+                                selected: categoryFilter == cat['id'],
+                                onTap: () => setState(
+                                  () => categoryFilter = cat['id'] as String,
+                                ),
+                              ),
                           ],
                         ),
-                      );
-                    }(),
-                    gap,
-                  ],
-              ], top: 4);
-            }
-            if (activeTab == 1) {
-              return screenScroll([
-                supporting(
-                  'Choose a category and add, edit, or delete what you offer.',
-                ),
-                gap,
-                primary('Add listing', () => _openEditor()),
-                const SizedBox(height: 14),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    pill(
-                      'All',
-                      selected: categoryFilter == 'all',
-                      onTap: () => setState(() => categoryFilter = 'all'),
-                    ),
-                    pill(
-                      'Venues',
-                      selected: categoryFilter == 'venues',
-                      onTap: () => setState(() => categoryFilter = 'venues'),
-                    ),
-                    for (final cat in widget.plan.categories)
-                      pill(
-                        cat['name'] as String,
-                        selected: categoryFilter == cat['id'],
-                        onTap: () => setState(
-                          () => categoryFilter = cat['id'] as String,
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                if (venues.isEmpty && services.isEmpty)
-                  Surface(
-                    padding: const EdgeInsets.all(16),
-                    child: supporting(
-                      'No listings yet. Tap Add listing to publish your venue or service.',
-                    ),
-                  ),
-                if (categoryFilter == 'all' || categoryFilter == 'venues')
-                  for (final v in venues) ...[
-                    Surface(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          eyebrow(tr('Venues').toUpperCase()),
-                          const SizedBox(height: 4),
-                          section(v.name, size: 18),
+                        const SizedBox(height: 16),
+                        if (venues.isEmpty && services.isEmpty)
+                          Surface(
+                            padding: const EdgeInsets.all(16),
+                            child: supporting(
+                              'No listings yet. Tap Add listing to publish your venue or service.',
+                            ),
+                          ),
+                        if (categoryFilter == 'all' ||
+                            categoryFilter == 'venues')
+                          for (final v in venues) ...[
+                            Surface(
+                              padding: const EdgeInsets.all(12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      photo(
+                                        v.photo,
+                                        width: 64,
+                                        height: 64,
+                                        radius: 14,
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            eyebrow(tr('Venues').toUpperCase()),
+                                            const SizedBox(height: 2),
+                                            section(v.name, size: 18),
+                                            supporting(
+                                              '${tr(v.city)} · ${money(v.price)} · ${tr('Up to {0} guests', [v.capacity])}',
+                                              size: 13,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  gap,
+                                  Wrap(
+                                    spacing: 8,
+                                    children: [
+                                      OutlinedButton(
+                                        onPressed: busy
+                                            ? null
+                                            : () => _openEditor(
+                                                id: v.id,
+                                                initialCategory: 'venues',
+                                                initial: {
+                                                  'name': v.name,
+                                                  'city': v.city,
+                                                  'price': v.price,
+                                                  'capacity': v.capacity,
+                                                  'type': v.type,
+                                                  'description': v.description,
+                                                  'photo': v.photo,
+                                                },
+                                              ),
+                                        child: Text(tr('Edit')),
+                                      ),
+                                      TextButton(
+                                        onPressed: busy
+                                            ? null
+                                            : () => change(v),
+                                        child: Text(tr('Publish date')),
+                                      ),
+                                      TextButton(
+                                        onPressed: busy
+                                            ? null
+                                            : () =>
+                                                  _deleteListing(v.id, v.name),
+                                        child: Text(
+                                          tr('Delete'),
+                                          style: const TextStyle(color: berry),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                            gap,
+                          ],
+                        for (final entry in services)
+                          if (categoryFilter == 'all' ||
+                              categoryFilter == entry['category']) ...[
+                            () {
+                              final listing =
+                                  entry['listing'] as Map<String, dynamic>;
+                              final catId = entry['category'] as String;
+                              final catName = entry['categoryName'] as String;
+                              final id = listing['id'] as String;
+                              final priceVal = (listing['price'] as num?)
+                                  ?.toInt();
+                              final thumb =
+                                  (listing['photo'] as String?) ?? 'florals';
+                              return Surface(
+                                padding: const EdgeInsets.all(12),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        photo(
+                                          thumb,
+                                          width: 64,
+                                          height: 64,
+                                          radius: 14,
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              eyebrow(
+                                                tr(catName).toUpperCase(),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              section(
+                                                listing['name'] as String,
+                                                size: 18,
+                                              ),
+                                              supporting(
+                                                '${tr((listing['city'] as String?) ?? widget.plan.city)}${priceVal != null ? ' · ${money(priceVal)}' : ''}',
+                                                size: 13,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    gap,
+                                    Wrap(
+                                      spacing: 8,
+                                      children: [
+                                        OutlinedButton(
+                                          onPressed: busy
+                                              ? null
+                                              : () => _openEditor(
+                                                  id: id,
+                                                  initialCategory: catId,
+                                                  initial: {
+                                                    'name': listing['name'],
+                                                    'city':
+                                                        listing['city'] ??
+                                                        widget.plan.city,
+                                                    'price': priceVal ?? 0,
+                                                    'specialty':
+                                                        listing['specialty'] ??
+                                                        '',
+                                                    'description':
+                                                        listing['description'],
+                                                    'photo': thumb,
+                                                  },
+                                                ),
+                                          child: Text(tr('Edit')),
+                                        ),
+                                        TextButton(
+                                          onPressed: busy
+                                              ? null
+                                              : () => _deleteListing(
+                                                  id,
+                                                  listing['name'] as String,
+                                                ),
+                                          child: Text(
+                                            tr('Delete'),
+                                            style: const TextStyle(
+                                              color: berry,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }(),
+                            gap,
+                          ],
+                      ], top: 4),
+                    )
+                  : RefreshIndicator(
+                      key: const ValueKey('vendor-inbox'),
+                      onRefresh: () async => refresh(),
+                      child: screenScroll([
+                        if (venues.isEmpty) ...[
+                          section('No assigned venues'),
                           supporting(
-                            '${tr(v.city)} · ${money(v.price)} · ${tr('Up to {0} guests', [v.capacity])}',
+                            'Add a venue under My listings to publish dates and receive quote requests.',
                           ),
                           gap,
-                          Wrap(
-                            spacing: 8,
+                          primary(
+                            'My listings',
+                            () => setState(() => activeTab = 1),
+                          ),
+                        ] else ...[
+                          Row(
                             children: [
-                              OutlinedButton(
-                                onPressed: busy
-                                    ? null
-                                    : () => _openEditor(
-                                        id: v.id,
-                                        initialCategory: 'venues',
-                                        initial: {
-                                          'name': v.name,
-                                          'city': v.city,
-                                          'price': v.price,
-                                          'capacity': v.capacity,
-                                          'type': v.type,
-                                          'description': v.description,
-                                          'photo': v.photo,
-                                        },
-                                      ),
-                                child: Text(tr('Edit')),
+                              Expanded(
+                                child: Surface(
+                                  color: sage,
+                                  outlined: false,
+                                  radius: 18,
+                                  padding: const EdgeInsets.all(14),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      eyebrow('VENUES', color: forest),
+                                      const SizedBox(height: 4),
+                                      heading('${venues.length}', size: 28),
+                                    ],
+                                  ),
+                                ),
                               ),
-                              TextButton(
-                                onPressed: busy
-                                    ? null
-                                    : () => _deleteListing(v.id, v.name),
-                                child: Text(
-                                  tr('Delete'),
-                                  style: const TextStyle(color: berry),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Surface(
+                                  color: pink,
+                                  outlined: false,
+                                  radius: 18,
+                                  padding: const EdgeInsets.all(14),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      eyebrow('REQUESTS', color: berry),
+                                      const SizedBox(height: 4),
+                                      heading('${requests.length}', size: 28),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ],
                           ),
-                        ],
-                      ),
-                    ),
-                    gap,
-                  ],
-                for (final entry in services)
-                  if (categoryFilter == 'all' ||
-                      categoryFilter == entry['category']) ...[
-                    () {
-                      final listing = entry['listing'] as Map<String, dynamic>;
-                      final catId = entry['category'] as String;
-                      final catName = entry['categoryName'] as String;
-                      final id = listing['id'] as String;
-                      final priceVal = (listing['price'] as num?)?.toInt();
-                      return Surface(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            eyebrow(tr(catName).toUpperCase()),
-                            const SizedBox(height: 4),
-                            section(listing['name'] as String, size: 18),
-                            supporting(
-                              '${tr((listing['city'] as String?) ?? widget.plan.city)}${priceVal != null ? ' · ${money(priceVal)}' : ''}',
+                          const SizedBox(height: 16),
+                          section('Available dates'),
+                          gap,
+                          supporting(
+                            'Publish available dates. Remove a date when it is booked.',
+                          ),
+                          gap,
+                          for (final venue in venues) ...[
+                            Surface(
+                              padding: const EdgeInsets.all(14),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  section(venue.name, size: 19),
+                                  const SizedBox(height: 8),
+                                  Wrap(
+                                    spacing: 8,
+                                    children: [
+                                      for (final day in venue.availableDates)
+                                        InputChip(
+                                          label: Text(
+                                            dateLabel(DateTime.parse(day)),
+                                          ),
+                                          onDeleted: busy
+                                              ? null
+                                              : () => change(venue, day),
+                                        ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 6),
+                                  OutlinedButton.icon(
+                                    onPressed: busy
+                                        ? null
+                                        : () => change(venue),
+                                    icon: const Icon(Icons.add, size: 18),
+                                    label: Text(tr('Publish date')),
+                                  ),
+                                ],
+                              ),
                             ),
                             gap,
-                            Wrap(
-                              spacing: 8,
-                              children: [
-                                OutlinedButton(
-                                  onPressed: busy
-                                      ? null
-                                      : () => _openEditor(
-                                          id: id,
-                                          initialCategory: catId,
-                                          initial: {
-                                            'name': listing['name'],
-                                            'city':
-                                                listing['city'] ??
-                                                widget.plan.city,
-                                            'price': priceVal ?? 0,
-                                            'specialty':
-                                                listing['specialty'] ?? '',
-                                            'description':
-                                                listing['description'],
-                                            'photo':
-                                                listing['photo'] ?? 'florals',
-                                          },
-                                        ),
-                                  child: Text(tr('Edit')),
-                                ),
-                                TextButton(
-                                  onPressed: busy
-                                      ? null
-                                      : () => _deleteListing(
-                                          id,
-                                          listing['name'] as String,
-                                        ),
-                                  child: Text(
-                                    tr('Delete'),
-                                    style: const TextStyle(color: berry),
-                                  ),
-                                ),
-                              ],
-                            ),
                           ],
-                        ),
-                      );
-                    }(),
-                    gap,
-                  ],
-              ], top: 4);
-            }
-            return screenScroll([
-              if (venues.isEmpty) ...[
-                section('No assigned venues'),
-                supporting(
-                  'Add a venue under My listings to publish dates and receive quote requests.',
-                ),
-                gap,
-                primary('My listings', () => setState(() => activeTab = 1)),
-              ] else ...[
-                section('Available dates'),
-                gap,
-                supporting(
-                  'Publish available dates. Remove a date when it is booked.',
-                ),
-                gap,
-                for (final venue in venues) ...[
-                  section(venue.name, size: 19),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      for (final day in venue.availableDates)
-                        InputChip(
-                          label: Text(dateLabel(DateTime.parse(day))),
-                          onDeleted: busy ? null : () => change(venue, day),
-                        ),
-                    ],
-                  ),
-                  TextButton(
-                    onPressed: busy ? null : () => change(venue),
-                    child: Text(tr('Publish date')),
-                  ),
-                  gap,
-                ],
-                section('Venue requests'),
-                gap,
-                if (requests.isEmpty) supporting('No requests yet'),
-                for (final q in requests) ...[
-                  Surface(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        section(
-                          widget.plan.venueById(q.venueId)?.name ?? q.venueId,
-                          size: 18,
-                        ),
-                        supporting(
-                          '${dateLabel(q.date)} · ${tr("{0} guests", [q.guests])}',
-                        ),
-                        SelectableText(q.email),
-                        if (q.message.isNotEmpty) SelectableText(q.message),
-                      ],
+                          section('Venue requests'),
+                          gap,
+                          if (requests.isEmpty)
+                            Surface(
+                              padding: const EdgeInsets.all(16),
+                              child: supporting('No requests yet'),
+                            ),
+                          for (final q in requests) ...[
+                            Surface(
+                              padding: const EdgeInsets.all(16),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  section(
+                                    widget.plan.venueById(q.venueId)?.name ??
+                                        q.venueId,
+                                    size: 18,
+                                  ),
+                                  supporting(
+                                    '${dateLabel(q.date)} · ${tr("{0} guests", [q.guests])}',
+                                  ),
+                                  gap,
+                                  Row(
+                                    children: [
+                                      Expanded(child: SelectableText(q.email)),
+                                      TextButton.icon(
+                                        onPressed: () {
+                                          Clipboard.setData(
+                                            ClipboardData(text: q.email),
+                                          );
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                                SnackBar(
+                                                  content: Text(
+                                                    tr('Email copied.'),
+                                                  ),
+                                                ),
+                                              );
+                                        },
+                                        icon: const Icon(Icons.copy, size: 16),
+                                        label: Text(tr('Copy')),
+                                      ),
+                                    ],
+                                  ),
+                                  if (q.message.isNotEmpty)
+                                    SelectableText(q.message),
+                                ],
+                              ),
+                            ),
+                            gap,
+                          ],
+                        ],
+                      ], top: 4),
                     ),
-                  ),
-                  gap,
-                ],
-              ],
-            ], top: 4);
+            );
           },
         ),
       ),

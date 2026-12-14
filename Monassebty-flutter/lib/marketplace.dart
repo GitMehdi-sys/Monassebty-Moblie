@@ -674,6 +674,26 @@ class _VendorCard extends StatelessWidget {
   }
 }
 
+Widget _saveHeart({
+  required String tooltip,
+  required bool saved,
+  required VoidCallback onTap,
+  double size = 48,
+  bool outlined = false,
+}) => AnimatedScale(
+  scale: saved ? 1.05 : 1.0,
+  duration: const Duration(milliseconds: 160),
+  curve: Curves.easeOutBack,
+  child: roundButton(
+    tooltip,
+    'HeartBerry',
+    onTap,
+    size: size,
+    color: saved ? pink : white,
+    outlined: outlined && !saved,
+  ),
+);
+
 Widget _saveService(
   VendorService service,
   Plan plan, {
@@ -681,15 +701,14 @@ Widget _saveService(
   bool outlined = false,
 }) {
   final saved = plan.saved.contains(service.id);
-  return roundButton(
-    saved
+  return _saveHeart(
+    tooltip: saved
         ? tr('Remove {0} from saved services', [service.name])
         : tr('Save {0}', [service.name]),
-    'HeartBerry',
-    () => plan.toggleSavedId(service.id),
+    saved: saved,
+    onTap: () => plan.toggleSavedId(service.id),
     size: size,
-    color: saved ? pink : white,
-    outlined: outlined && !saved,
+    outlined: outlined,
   );
 }
 
@@ -952,15 +971,14 @@ Widget _saveVenue(
   bool outlined = false,
 }) {
   final saved = plan.saved.contains(venue.id);
-  return roundButton(
-    saved
+  return _saveHeart(
+    tooltip: saved
         ? tr('Remove {0} from saved venues', [venue.name])
         : tr('Save {0}', [venue.name]),
-    'HeartBerry',
-    () => plan.toggleSaved(venue),
+    saved: saved,
+    onTap: () => plan.toggleSaved(venue),
     size: size,
-    color: saved ? pink : white,
-    outlined: outlined && !saved,
+    outlined: outlined,
   );
 }
 

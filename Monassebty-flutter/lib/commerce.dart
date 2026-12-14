@@ -9,10 +9,11 @@ String roleLabel(String role) => tr(switch (role) {
 });
 
 class _ChartEntry {
-  const _ChartEntry(this.label, this.value, this.color);
+  const _ChartEntry(this.label, this.value, this.color, {this.filterKey});
   final String label;
   final int value;
   final Color color;
+  final String? filterKey;
 }
 
 class _BarChartCard extends StatelessWidget {
@@ -20,10 +21,12 @@ class _BarChartCard extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.entries,
+    this.onTapEntry,
   });
   final String title;
   final String subtitle;
   final List<_ChartEntry> entries;
+  final ValueChanged<_ChartEntry>? onTapEntry;
 
   @override
   Widget build(BuildContext context) {
@@ -37,15 +40,49 @@ class _BarChartCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          section(title, size: 19),
-          const SizedBox(height: 2),
-          supporting(subtitle, size: 13),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    section(title, size: 19),
+                    const SizedBox(height: 2),
+                    supporting(subtitle, size: 13),
+                  ],
+                ),
+              ),
+              if (onTapEntry != null) eyebrow('TAP TO FILTER', color: berry),
+            ],
+          ),
           const SizedBox(height: 16),
-          SizedBox(
-            height: 150,
-            child: CustomPaint(
-              painter: _BarChartPainter(entries: entries, maxValue: peak),
-              child: const SizedBox.expand(),
+          TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: 1),
+            duration: const Duration(milliseconds: 520),
+            curve: Curves.easeOutCubic,
+            builder: (context, progress, _) => SizedBox(
+              height: 144,
+              child: CustomPaint(
+                painter: _BarChartPainter(
+                  entries: entries,
+                  maxValue: peak,
+                  progress: progress,
+                ),
+                child: Row(
+                  children: [
+                    for (final entry in entries)
+                      Expanded(
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: onTapEntry == null
+                              ? null
+                              : () => onTapEntry!(entry),
+                          child: const SizedBox.expand(),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ),
           ),
           const SizedBox(height: 10),
@@ -53,25 +90,32 @@ class _BarChartCard extends StatelessWidget {
             children: [
               for (final entry in entries)
                 Expanded(
-                  child: Column(
-                    children: [
-                      Text(
-                        '${entry.value}',
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: ink,
-                        ),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: onTapEntry == null ? null : () => onTapEntry!(entry),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Column(
+                        children: [
+                          Text(
+                            '${entry.value}',
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: ink,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            tr(entry.label),
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 11, color: muted),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        tr(entry.label),
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 11, color: muted),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
             ],
@@ -83,9 +127,14 @@ class _BarChartCard extends StatelessWidget {
 }
 
 class _BarChartPainter extends CustomPainter {
-  const _BarChartPainter({required this.entries, required this.maxValue});
+  const _BarChartPainter({
+    required this.entries,
+    required this.maxValue,
+    required this.progress,
+  });
   final List<_ChartEntry> entries;
   final int maxValue;
+  final double progress;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -102,15 +151,13 @@ class _BarChartPainter extends CustomPainter {
     for (int i = 0; i < entries.length; i++) {
       final entry = entries[i];
       final ratio = maxValue == 0 ? 0.0 : entry.value / maxValue;
-      final barHeight = (size.height - 10) * ratio;
+      final rawHeight = (size.height - 10) * ratio * progress;
+      final barHeight = rawHeight < 4 && entry.value > 0
+          ? 4.0 * progress
+          : rawHeight;
       final left = i * slotWidth + (slotWidth - barWidth) / 2;
       final rect = RRect.fromRectAndCorners(
-        Rect.fromLTWH(
-          left,
-          size.height - barHeight,
-          barWidth,
-          barHeight < 4 && entry.value > 0 ? 4 : barHeight,
-        ),
+        Rect.fromLTWH(left, size.height - barHeight, barWidth, barHeight),
         topLeft: const Radius.circular(10),
         topRight: const Radius.circular(10),
       );
@@ -120,13 +167,20 @@ class _BarChartPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _BarChartPainter oldDelegate) =>
-      oldDelegate.entries != entries || oldDelegate.maxValue != maxValue;
+      oldDelegate.entries != entries ||
+      oldDelegate.maxValue != maxValue ||
+      oldDelegate.progress != progress;
 }
 
 class _HorizontalGraphCard extends StatelessWidget {
-  const _HorizontalGraphCard({required this.title, required this.entries});
+  const _HorizontalGraphCard({
+    required this.title,
+    required this.entries,
+    this.onTapEntry,
+  });
   final String title;
   final List<_ChartEntry> entries;
+  final ValueChanged<_ChartEntry>? onTapEntry;
 
   @override
   Widget build(BuildContext context) {
@@ -145,41 +199,65 @@ class _HorizontalGraphCard extends StatelessWidget {
           if (entries.isEmpty)
             supporting('No data yet.')
           else
-            for (final entry in entries) ...[
-              Row(
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: 1),
+              duration: const Duration(milliseconds: 520),
+              curve: Curves.easeOutCubic,
+              builder: (context, progress, _) => Column(
                 children: [
-                  Expanded(
-                    child: Text(
-                      tr(entry.label),
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: ink,
+                  for (final entry in entries) ...[
+                    InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: onTapEntry == null
+                          ? null
+                          : () => onTapEntry!(entry),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Column(
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    tr(entry.label),
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: ink,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  '${entry.value}',
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: berry,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: LinearProgressIndicator(
+                                value: peak == 0
+                                    ? 0
+                                    : (entry.value / peak) * progress,
+                                minHeight: 9,
+                                backgroundColor: pink,
+                                color: entry.color,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                  Text(
-                    '${entry.value}',
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: berry,
-                    ),
-                  ),
+                    const SizedBox(height: 8),
+                  ],
                 ],
               ),
-              const SizedBox(height: 6),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: LinearProgressIndicator(
-                  value: peak == 0 ? 0 : entry.value / peak,
-                  minHeight: 9,
-                  backgroundColor: pink,
-                  color: entry.color,
-                ),
-              ),
-              const SizedBox(height: 12),
-            ],
+            ),
         ],
       ),
     );
@@ -383,7 +461,16 @@ class _ListingEditorDialogState extends State<_ListingEditorDialog> {
                             selected: category == id,
                             onTap: busy || widget.lockCategory
                                 ? null
-                                : () => setState(() => category = id),
+                                : () => setState(() {
+                                    category = id;
+                                    if (!editing) {
+                                      selectedPhoto = id == 'catering'
+                                          ? 'dinner'
+                                          : id == 'flowers'
+                                          ? 'florals'
+                                          : 'garden';
+                                    }
+                                  }),
                           ),
                     ],
                   ),
@@ -516,19 +603,34 @@ class _AdminConsole extends StatefulWidget {
 
 class _AdminConsoleState extends State<_AdminConsole> {
   int tabIndex = 0;
+  int pendingCount = 0;
   String userFilter = 'all';
+  String requestFilter = 'all';
   String manageCategory = 'all';
+  String? manageCity;
+  String userSearch = '';
+  String manageSearch = '';
   bool busy = false;
-  late Future<Map<String, dynamic>> _dashboard = widget.plan.api!
-      .adminDashboard();
+  late Future<Map<String, dynamic>> _dashboard = _loadDashboard();
   late Future<Map<String, dynamic>> _users = widget.plan.api!.adminUsers();
 
-  void refresh() {
+  Future<Map<String, dynamic>> _loadDashboard() async {
+    final data = await widget.plan.api!.adminDashboard();
+    final nextPending = (data['users']?['pending'] as num?)?.toInt() ?? 0;
+    if (mounted && nextPending != pendingCount) {
+      setState(() => pendingCount = nextPending);
+    } else {
+      pendingCount = nextPending;
+    }
+    return data;
+  }
+
+  Future<void> refresh() async {
     setState(() {
-      _dashboard = widget.plan.api!.adminDashboard();
+      _dashboard = _loadDashboard();
       _users = widget.plan.api!.adminUsers();
     });
-    widget.plan.refreshCatalog();
+    await widget.plan.refreshCatalog();
   }
 
   Future<void> _decideVendor(
@@ -550,6 +652,7 @@ class _AdminConsoleState extends State<_AdminConsole> {
           title: Text(tr('Approve')),
           children: [
             ListTile(
+              leading: const Icon(Icons.verified_outlined, color: forest),
               title: Text(tr('Approve vendor account')),
               subtitle: Text(
                 tr('Vendor can add their own venues and services.'),
@@ -595,7 +698,14 @@ class _AdminConsoleState extends State<_AdminConsole> {
     setState(() => busy = true);
     try {
       await widget.plan.api!.reviewVendor(id, approve: approve, venue: venueId);
-      if (mounted) refresh();
+      if (mounted) {
+        await refresh();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(tr(approve ? 'Approved' : 'Updated'))),
+          );
+        }
+      }
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -615,7 +725,7 @@ class _AdminConsoleState extends State<_AdminConsole> {
     setState(() => busy = true);
     try {
       await widget.plan.api!.updateAdminUser(id, role: role);
-      if (mounted) refresh();
+      if (mounted) await refresh();
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -653,7 +763,7 @@ class _AdminConsoleState extends State<_AdminConsole> {
     setState(() => busy = true);
     try {
       await widget.plan.api!.deleteAdminUser(user['id'] as String);
-      if (mounted) refresh();
+      if (mounted) await refresh();
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -681,7 +791,7 @@ class _AdminConsoleState extends State<_AdminConsole> {
         },
       ),
     );
-    if (saved == true && mounted) refresh();
+    if (saved == true && mounted) await refresh();
   }
 
   Future<void> _deleteListing(String id, String name) async {
@@ -706,27 +816,43 @@ class _AdminConsoleState extends State<_AdminConsole> {
     setState(() => busy = true);
     try {
       await widget.plan.api!.deleteAdminListing(id);
-      if (mounted) refresh();
+      if (mounted) await refresh();
     } finally {
       if (mounted) setState(() => busy = false);
     }
   }
 
-  Widget _kpiCard(String label, int value, Color color, Color accent) =>
-      Surface(
-        color: color,
-        outlined: false,
-        radius: 18,
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _kpiCard(
+    String label,
+    int value,
+    Color color,
+    Color accent,
+    IconData icon,
+    VoidCallback? onTap,
+  ) => Surface(
+    color: color,
+    outlined: false,
+    radius: 18,
+    onTap: onTap,
+    padding: const EdgeInsets.all(14),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
           children: [
-            eyebrow(label, color: accent),
-            const SizedBox(height: 6),
-            heading('$value', size: 32),
+            Expanded(child: eyebrow(label, color: accent)),
+            Icon(icon, size: 18, color: accent),
           ],
         ),
-      );
+        const SizedBox(height: 6),
+        TweenAnimationBuilder<int>(
+          tween: IntTween(begin: 0, end: value),
+          duration: const Duration(milliseconds: 450),
+          builder: (context, current, _) => heading('$current', size: 32),
+        ),
+      ],
+    ),
+  );
 
   Widget _dashboardTab() => FutureBuilder<Map<String, dynamic>>(
     key: const ValueKey('admin-dashboard'),
@@ -745,104 +871,208 @@ class _AdminConsoleState extends State<_AdminConsole> {
           .cast<Map<String, dynamic>>();
       final byCity = (catalog['byCity'] as List).cast<Map<String, dynamic>>();
       final quotesTotal = (data['quotes']?['total'] as num?)?.toInt() ?? 0;
+      final totalUsers = (users['total'] as num?)?.toInt() ?? 0;
+      final pending = (users['pending'] as num?)?.toInt() ?? 0;
       final totalListings =
           ((catalog['venues'] as num?)?.toInt() ?? 0) +
           categories.fold<int>(
             0,
             (sum, c) => sum + ((c['count'] as num?)?.toInt() ?? 0),
           );
-      return screenScroll([
-        heading('Admin dashboard', size: 42),
-        const SizedBox(height: 4),
-        supporting('Platform analytics, vendor requests, users, and catalog.'),
-        const SizedBox(height: 16),
-        Row(
-          children: [
-            Expanded(
-              child: _kpiCard(
-                'USERS',
-                (users['total'] as num?)?.toInt() ?? 0,
-                pink,
-                berry,
+      return RefreshIndicator(
+        onRefresh: refresh,
+        child: screenScroll([
+          heading('Admin dashboard', size: 42),
+          const SizedBox(height: 4),
+          supporting(
+            'Platform analytics, vendor requests, users, and catalog.',
+          ),
+          const SizedBox(height: 16),
+          Surface(
+            color: plum,
+            outlined: false,
+            radius: 22,
+            onTap: () => setState(() => tabIndex = pending > 0 ? 1 : 3),
+            padding: const EdgeInsets.all(18),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      eyebrow('LIVE OVERVIEW', color: peach),
+                      const SizedBox(height: 4),
+                      Text(
+                        pending > 0
+                            ? tr('{0} vendor requests waiting', [pending])
+                            : tr('{0} active listings', [totalListings]),
+                        style: const TextStyle(
+                          color: white,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        tr('Tap to review requests or manage catalog'),
+                        style: const TextStyle(color: peach, fontSize: 13),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: berry,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Text(
+                    tr(pending > 0 ? 'Review' : 'Manage'),
+                    style: const TextStyle(
+                      color: white,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: _kpiCard(
+                  'USERS',
+                  totalUsers,
+                  pink,
+                  berry,
+                  Icons.people_outline_rounded,
+                  () => setState(() {
+                    userFilter = 'all';
+                    tabIndex = 2;
+                  }),
+                ),
               ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _kpiCard(
-                'PENDING',
-                (users['pending'] as num?)?.toInt() ?? 0,
-                peach,
-                ink,
+              const SizedBox(width: 10),
+              Expanded(
+                child: _kpiCard(
+                  'PENDING',
+                  pending,
+                  peach,
+                  ink,
+                  Icons.verified_user_outlined,
+                  () => setState(() => tabIndex = 1),
+                ),
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(child: _kpiCard('LISTINGS', totalListings, sage, forest)),
-            const SizedBox(width: 10),
-            Expanded(child: _kpiCard('QUOTES', quotesTotal, lilac, plum)),
-          ],
-        ),
-        const SizedBox(height: 16),
-        _BarChartCard(
-          title: 'Users by role',
-          subtitle: 'Distribution of registered accounts',
-          entries: [
-            _ChartEntry(
-              'Customer',
-              (users['customer'] as num?)?.toInt() ?? 0,
-              berry,
-            ),
-            _ChartEntry(
-              'Verified vendor',
-              (users['vendor'] as num?)?.toInt() ?? 0,
-              forest,
-            ),
-            _ChartEntry(
-              'Pending',
-              (users['pending'] as num?)?.toInt() ?? 0,
-              plum,
-            ),
-            _ChartEntry(
-              'Rejected',
-              (users['rejected'] as num?)?.toInt() ?? 0,
-              muted,
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        _BarChartCard(
-          title: 'Catalog by category',
-          subtitle: 'Active venues and vendor services',
-          entries: [
-            _ChartEntry(
-              'Venues',
-              (catalog['venues'] as num?)?.toInt() ?? 0,
-              berry,
-            ),
-            for (final (i, c) in categories.indexed)
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _kpiCard(
+                  'LISTINGS',
+                  totalListings,
+                  sage,
+                  forest,
+                  Icons.storefront_outlined,
+                  () => setState(() {
+                    manageCategory = 'all';
+                    tabIndex = 3;
+                  }),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _kpiCard(
+                  'QUOTES',
+                  quotesTotal,
+                  lilac,
+                  plum,
+                  Icons.mail_outline_rounded,
+                  null,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          _BarChartCard(
+            title: 'Users by role',
+            subtitle: 'Distribution of registered accounts',
+            onTapEntry: (entry) => setState(() {
+              userFilter = entry.filterKey ?? 'all';
+              tabIndex = 2;
+            }),
+            entries: [
               _ChartEntry(
-                c['name'] as String,
-                (c['count'] as num?)?.toInt() ?? 0,
-                [forest, plum, muted][i % 3],
-              ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        _HorizontalGraphCard(
-          title: 'Listings by city',
-          entries: [
-            for (final entry in byCity)
-              _ChartEntry(
-                entry['city'] as String,
-                (entry['count'] as num?)?.toInt() ?? 0,
+                'Customer',
+                (users['customer'] as num?)?.toInt() ?? 0,
                 berry,
+                filterKey: 'customer',
               ),
-          ],
-        ),
-      ], top: 8);
+              _ChartEntry(
+                'Verified vendor',
+                (users['vendor'] as num?)?.toInt() ?? 0,
+                forest,
+                filterKey: 'vendor',
+              ),
+              _ChartEntry('Pending', pending, plum, filterKey: 'pending'),
+              _ChartEntry(
+                'Rejected',
+                (users['rejected'] as num?)?.toInt() ?? 0,
+                muted,
+                filterKey: 'rejected',
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          _BarChartCard(
+            title: 'Catalog by category',
+            subtitle: 'Active venues and vendor services',
+            onTapEntry: (entry) => setState(() {
+              manageCategory = entry.filterKey ?? 'all';
+              tabIndex = 3;
+            }),
+            entries: [
+              _ChartEntry(
+                'Venues',
+                (catalog['venues'] as num?)?.toInt() ?? 0,
+                berry,
+                filterKey: 'venues',
+              ),
+              for (final (i, c) in categories.indexed)
+                _ChartEntry(
+                  c['name'] as String,
+                  (c['count'] as num?)?.toInt() ?? 0,
+                  [forest, plum, muted][i % 3],
+                  filterKey: c['id'] as String,
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          _HorizontalGraphCard(
+            title: 'Listings by city',
+            onTapEntry: (entry) => setState(() {
+              manageCity = entry.label;
+              manageCategory = 'all';
+              tabIndex = 3;
+            }),
+            entries: [
+              for (final entry in byCity)
+                _ChartEntry(
+                  entry['city'] as String,
+                  (entry['count'] as num?)?.toInt() ?? 0,
+                  berry,
+                ),
+            ],
+          ),
+        ], top: 8),
+      );
     },
   );
 
@@ -857,7 +1087,7 @@ class _AdminConsoleState extends State<_AdminConsole> {
         return const Center(child: CircularProgressIndicator());
       }
       final owners = snapshot.data!['owners'] as Map? ?? {};
-      final vendors =
+      final all =
           (snapshot.data!['vendorRequests'] as List? ?? [])
               .cast<Map<String, dynamic>>()
               .toList()
@@ -866,73 +1096,97 @@ class _AdminConsoleState extends State<_AdminConsole> {
                 b['role'] == 'pending' ? 0 : 1,
               ),
             );
-      return screenScroll([
-        heading('Vendor requests', size: 40),
-        const SizedBox(height: 4),
-        supporting('Accept vendor account requests or revoke access.'),
-        gap,
-        if (vendors.isEmpty)
-          Surface(
-            padding: const EdgeInsets.all(16),
-            child: section('No vendor applications'),
-          ),
-        for (final vendor in vendors) ...[
-          Surface(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                eyebrow(roleLabel(vendor['role'] as String)),
-                gap,
-                section(
-                  vendor['application']?['business'] as String? ??
-                      vendor['name'] as String,
+      final vendors = requestFilter == 'all'
+          ? all
+          : all.where((v) => v['role'] == requestFilter).toList();
+      return RefreshIndicator(
+        onRefresh: refresh,
+        child: screenScroll([
+          heading('Vendor requests', size: 40),
+          const SizedBox(height: 4),
+          supporting('Accept vendor account requests or revoke access.'),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final (key, label) in [
+                ('all', 'All'),
+                ('pending', 'Pending'),
+                ('vendor', 'Verified vendor'),
+                ('rejected', 'Rejected'),
+              ])
+                pill(
+                  label,
+                  selected: requestFilter == key,
+                  onTap: () => setState(() => requestFilter = key),
                 ),
-                Text('${vendor['name']} · ${tr(vendor['city'] as String)}'),
-                SelectableText(vendor['email'] as String),
-                if (vendor['application']?['phone'] != null)
-                  SelectableText(vendor['application']['phone'] as String),
-                for (final venue in widget.plan.venues.where(
-                  (v) => owners[v.id] == vendor['id'],
-                ))
-                  supporting(venue.name),
-                gap,
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    FilledButton(
-                      onPressed: busy
-                          ? null
-                          : () => _decideVendor(vendor, owners, true),
-                      child: Text(
-                        tr(
-                          vendor['role'] == 'vendor'
-                              ? 'Assign a venue'
-                              : 'Approve',
-                        ),
-                      ),
-                    ),
-                    if (vendor['role'] != 'rejected')
-                      TextButton(
+            ],
+          ),
+          const SizedBox(height: 16),
+          if (vendors.isEmpty)
+            Surface(
+              padding: const EdgeInsets.all(16),
+              child: section('No vendor applications'),
+            ),
+          for (final vendor in vendors) ...[
+            Surface(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  eyebrow(roleLabel(vendor['role'] as String)),
+                  gap,
+                  section(
+                    vendor['application']?['business'] as String? ??
+                        vendor['name'] as String,
+                  ),
+                  Text('${vendor['name']} · ${tr(vendor['city'] as String)}'),
+                  SelectableText(vendor['email'] as String),
+                  if (vendor['application']?['phone'] != null)
+                    SelectableText(vendor['application']['phone'] as String),
+                  for (final venue in widget.plan.venues.where(
+                    (v) => owners[v.id] == vendor['id'],
+                  ))
+                    supporting(venue.name),
+                  gap,
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      FilledButton(
                         onPressed: busy
                             ? null
-                            : () => _decideVendor(vendor, owners, false),
+                            : () => _decideVendor(vendor, owners, true),
                         child: Text(
                           tr(
                             vendor['role'] == 'vendor'
-                                ? 'Revoke access'
-                                : 'Reject',
+                                ? 'Assign a venue'
+                                : 'Approve',
                           ),
                         ),
                       ),
-                  ],
-                ),
-              ],
+                      if (vendor['role'] != 'rejected')
+                        TextButton(
+                          onPressed: busy
+                              ? null
+                              : () => _decideVendor(vendor, owners, false),
+                          child: Text(
+                            tr(
+                              vendor['role'] == 'vendor'
+                                  ? 'Revoke access'
+                                  : 'Reject',
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
-          gap,
-        ],
-      ], top: 8);
+            gap,
+          ],
+        ], top: 8),
+      );
     },
   );
 
@@ -948,144 +1202,217 @@ class _AdminConsoleState extends State<_AdminConsole> {
       }
       final all = (snapshot.data!['users'] as List)
           .cast<Map<String, dynamic>>();
-      final filtered = userFilter == 'all'
-          ? all
-          : all.where((u) => u['role'] == userFilter).toList();
-      return screenScroll([
-        heading('Manage users', size: 40),
+      final needle = userSearch.trim().toLowerCase();
+      final filtered = all.where((u) {
+        if (userFilter != 'all' && u['role'] != userFilter) return false;
+        if (needle.isEmpty) return true;
+        final text =
+            '${u['name']} ${u['email']} ${u['city']} ${tr(u['city'] as String)}'
+                .toLowerCase();
+        return text.contains(needle);
+      }).toList();
+      return RefreshIndicator(
+        onRefresh: refresh,
+        child: screenScroll([
+          heading('Manage users', size: 40),
+          const SizedBox(height: 4),
+          supporting('Manage user roles, vendor access, and accounts.'),
+          const SizedBox(height: 12),
+          TextField(
+            decoration: InputDecoration(
+              hintText: tr('Search users'),
+              prefixIcon: const Icon(Icons.search, color: berry),
+            ),
+            onChanged: (value) => setState(() => userSearch = value),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final (key, label) in [
+                ('all', 'All'),
+                ('customer', 'Customer'),
+                ('vendor', 'Verified vendor'),
+                ('pending', 'Pending'),
+                ('rejected', 'Rejected'),
+              ])
+                pill(
+                  label,
+                  selected: userFilter == key,
+                  onTap: () => setState(() => userFilter = key),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          if (filtered.isEmpty)
+            Surface(
+              padding: const EdgeInsets.all(16),
+              child: supporting('No users in this group.'),
+            ),
+          for (final user in filtered) ...[
+            Surface(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  eyebrow(roleLabel(user['role'] as String)),
+                  const SizedBox(height: 4),
+                  section(user['name'] as String, size: 18),
+                  supporting(
+                    '${user['email']} · ${tr(user['city'] as String)}',
+                  ),
+                  gap,
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      if (user['role'] != 'vendor')
+                        OutlinedButton(
+                          onPressed: busy
+                              ? null
+                              : () => _setUserRole(
+                                  user['id'] as String,
+                                  'vendor',
+                                ),
+                          child: Text(tr('Make vendor')),
+                        ),
+                      if (user['role'] != 'customer')
+                        OutlinedButton(
+                          onPressed: busy
+                              ? null
+                              : () => _setUserRole(
+                                  user['id'] as String,
+                                  'customer',
+                                ),
+                          child: Text(tr('Make customer')),
+                        ),
+                      if (user['role'] != 'rejected')
+                        TextButton(
+                          onPressed: busy
+                              ? null
+                              : () => _setUserRole(
+                                  user['id'] as String,
+                                  'rejected',
+                                ),
+                          child: Text(tr('Suspend')),
+                        ),
+                      TextButton(
+                        onPressed: busy ? null : () => _deleteUser(user),
+                        child: Text(
+                          tr('Delete'),
+                          style: const TextStyle(color: berry),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            gap,
+          ],
+        ], top: 8),
+      );
+    },
+  );
+
+  Widget _manageTab() {
+    final needle = manageSearch.trim().toLowerCase();
+    final venues = widget.plan.venues.where((v) {
+      if (manageCategory != 'all' && manageCategory != 'venues') return false;
+      if (manageCity != null && v.city != manageCity) return false;
+      if (needle.isEmpty) return true;
+      return '${v.name} ${v.city} ${tr(v.city)}'.toLowerCase().contains(needle);
+    }).toList();
+    final services = widget.plan.services.where((s) {
+      if (manageCategory != 'all' && manageCategory != s.categoryId) {
+        return false;
+      }
+      if (manageCity != null && s.city != manageCity) return false;
+      if (needle.isEmpty) return true;
+      return '${s.name} ${s.city ?? ''} ${s.categoryName}'
+          .toLowerCase()
+          .contains(needle);
+    }).toList();
+    return RefreshIndicator(
+      onRefresh: refresh,
+      child: screenScroll([
+        heading('Manage catalog', size: 40),
         const SizedBox(height: 4),
-        supporting('Manage user roles, vendor access, and accounts.'),
+        supporting(
+          'Add, edit, or delete venues and services across categories.',
+        ),
+        const SizedBox(height: 14),
+        primary('Add listing', () => _openListingEditor()),
+        const SizedBox(height: 12),
+        TextField(
+          decoration: InputDecoration(
+            hintText: tr('Search listings'),
+            prefixIcon: const Icon(Icons.search, color: berry),
+          ),
+          onChanged: (value) => setState(() => manageSearch = value),
+        ),
         const SizedBox(height: 12),
         Wrap(
           spacing: 8,
           runSpacing: 8,
           children: [
-            for (final (key, label) in [
-              ('all', 'All'),
-              ('customer', 'Customer'),
-              ('vendor', 'Verified vendor'),
-              ('pending', 'Pending'),
-              ('rejected', 'Rejected'),
-            ])
+            pill(
+              'All',
+              selected: manageCategory == 'all',
+              onTap: () => setState(() => manageCategory = 'all'),
+            ),
+            pill(
+              'Venues',
+              selected: manageCategory == 'venues',
+              onTap: () => setState(() => manageCategory = 'venues'),
+            ),
+            for (final cat in widget.plan.categories)
               pill(
-                label,
-                selected: userFilter == key,
-                onTap: () => setState(() => userFilter = key),
+                cat['name'] as String,
+                selected: manageCategory == cat['id'],
+                onTap: () =>
+                    setState(() => manageCategory = cat['id'] as String),
+              ),
+            if (manageCity != null)
+              pill(
+                '${tr(manageCity!)} ×',
+                selected: true,
+                onTap: () => setState(() => manageCity = null),
               ),
           ],
         ),
         const SizedBox(height: 16),
-        if (filtered.isEmpty)
+        if (venues.isEmpty && services.isEmpty)
           Surface(
             padding: const EdgeInsets.all(16),
-            child: supporting('No users in this group.'),
+            child: supporting('No matching listings'),
           ),
-        for (final user in filtered) ...[
+        for (final v in venues) ...[
           Surface(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                eyebrow(roleLabel(user['role'] as String)),
-                const SizedBox(height: 4),
-                section(user['name'] as String, size: 18),
-                supporting('${user['email']} · ${tr(user['city'] as String)}'),
-                gap,
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
+                Row(
                   children: [
-                    if (user['role'] != 'vendor')
-                      OutlinedButton(
-                        onPressed: busy
-                            ? null
-                            : () =>
-                                  _setUserRole(user['id'] as String, 'vendor'),
-                        child: Text(tr('Make vendor')),
-                      ),
-                    if (user['role'] != 'customer')
-                      OutlinedButton(
-                        onPressed: busy
-                            ? null
-                            : () => _setUserRole(
-                                user['id'] as String,
-                                'customer',
-                              ),
-                        child: Text(tr('Make customer')),
-                      ),
-                    if (user['role'] != 'rejected')
-                      TextButton(
-                        onPressed: busy
-                            ? null
-                            : () => _setUserRole(
-                                user['id'] as String,
-                                'rejected',
-                              ),
-                        child: Text(tr('Suspend')),
-                      ),
-                    TextButton(
-                      onPressed: busy ? null : () => _deleteUser(user),
-                      child: Text(
-                        tr('Delete'),
-                        style: const TextStyle(color: berry),
+                    photo(v.photo, width: 64, height: 64, radius: 14),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          eyebrow(tr('Venues').toUpperCase()),
+                          const SizedBox(height: 2),
+                          section(v.name, size: 18),
+                          supporting(
+                            '${tr(v.city)} · ${money(v.price)} · ${tr('Up to {0} guests', [v.capacity])}',
+                            size: 13,
+                          ),
+                        ],
                       ),
                     ),
                   ],
-                ),
-              ],
-            ),
-          ),
-          gap,
-        ],
-      ], top: 8);
-    },
-  );
-
-  Widget _manageTab() {
-    final venues = widget.plan.venues;
-    final services = widget.plan.services;
-    return screenScroll([
-      heading('Manage catalog', size: 40),
-      const SizedBox(height: 4),
-      supporting('Add, edit, or delete venues and services across categories.'),
-      const SizedBox(height: 14),
-      primary('Add listing', () => _openListingEditor()),
-      const SizedBox(height: 14),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          pill(
-            'All',
-            selected: manageCategory == 'all',
-            onTap: () => setState(() => manageCategory = 'all'),
-          ),
-          pill(
-            'Venues',
-            selected: manageCategory == 'venues',
-            onTap: () => setState(() => manageCategory = 'venues'),
-          ),
-          for (final cat in widget.plan.categories)
-            pill(
-              cat['name'] as String,
-              selected: manageCategory == cat['id'],
-              onTap: () => setState(() => manageCategory = cat['id'] as String),
-            ),
-        ],
-      ),
-      const SizedBox(height: 16),
-      if (manageCategory == 'all' || manageCategory == 'venues')
-        for (final v in venues) ...[
-          Surface(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                eyebrow(tr('Venues').toUpperCase()),
-                const SizedBox(height: 4),
-                section(v.name, size: 18),
-                supporting(
-                  '${tr(v.city)} · ${money(v.price)} · ${tr('Up to {0} guests', [v.capacity])}',
                 ),
                 gap,
                 Wrap(
@@ -1125,18 +1452,36 @@ class _AdminConsoleState extends State<_AdminConsole> {
           ),
           gap,
         ],
-      for (final s in services)
-        if (manageCategory == 'all' || manageCategory == s.categoryId) ...[
+        for (final s in services) ...[
           Surface(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                eyebrow(tr(s.categoryName).toUpperCase()),
-                const SizedBox(height: 4),
-                section(s.name, size: 18),
-                supporting(
-                  '${tr(s.city ?? widget.plan.city)}${s.price != null ? ' · ${money(s.price!)}' : ''}',
+                Row(
+                  children: [
+                    photo(
+                      s.photo ?? 'florals',
+                      width: 64,
+                      height: 64,
+                      radius: 14,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          eyebrow(tr(s.categoryName).toUpperCase()),
+                          const SizedBox(height: 2),
+                          section(s.name, size: 18),
+                          supporting(
+                            '${tr(s.city ?? widget.plan.city)}${s.price != null ? ' · ${money(s.price!)}' : ''}',
+                            size: 13,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
                 gap,
                 Wrap(
@@ -1175,7 +1520,8 @@ class _AdminConsoleState extends State<_AdminConsole> {
           ),
           gap,
         ],
-    ], top: 8);
+      ], top: 8),
+    );
   }
 
   @override
@@ -1230,12 +1576,18 @@ class _AdminConsoleState extends State<_AdminConsole> {
                     ),
                   ),
                   Expanded(
-                    child: switch (tabIndex) {
-                      0 => _dashboardTab(),
-                      1 => _requestsTab(),
-                      2 => _usersTab(),
-                      _ => _manageTab(),
-                    },
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 200),
+                      child: KeyedSubtree(
+                        key: ValueKey(tabIndex),
+                        child: switch (tabIndex) {
+                          0 => _dashboardTab(),
+                          1 => _requestsTab(),
+                          2 => _usersTab(),
+                          _ => _manageTab(),
+                        },
+                      ),
+                    ),
                   ),
                   Material(
                     color: white,
@@ -1262,22 +1614,54 @@ class _AdminConsoleState extends State<_AdminConsole> {
                                   ),
                                   child: Column(
                                     children: [
-                                      Container(
-                                        width: 58,
-                                        height: 29,
-                                        decoration: BoxDecoration(
-                                          color: active
-                                              ? pink
-                                              : Colors.transparent,
-                                          borderRadius: BorderRadius.circular(
-                                            15,
+                                      Stack(
+                                        clipBehavior: Clip.none,
+                                        children: [
+                                          AnimatedContainer(
+                                            duration: const Duration(
+                                              milliseconds: 180,
+                                            ),
+                                            width: 58,
+                                            height: 29,
+                                            decoration: BoxDecoration(
+                                              color: active
+                                                  ? pink
+                                                  : Colors.transparent,
+                                              borderRadius:
+                                                  BorderRadius.circular(15),
+                                            ),
+                                            child: Icon(
+                                              icon,
+                                              size: 20,
+                                              color: active ? berry : muted,
+                                            ),
                                           ),
-                                        ),
-                                        child: Icon(
-                                          icon,
-                                          size: 20,
-                                          color: active ? berry : muted,
-                                        ),
+                                          if (i == 1 && pendingCount > 0)
+                                            PositionedDirectional(
+                                              end: 6,
+                                              top: -2,
+                                              child: Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 5,
+                                                      vertical: 1,
+                                                    ),
+                                                decoration: BoxDecoration(
+                                                  color: berry,
+                                                  borderRadius:
+                                                      BorderRadius.circular(10),
+                                                ),
+                                                child: Text(
+                                                  '$pendingCount',
+                                                  style: const TextStyle(
+                                                    color: white,
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                        ],
                                       ),
                                       const SizedBox(height: 4),
                                       Text(

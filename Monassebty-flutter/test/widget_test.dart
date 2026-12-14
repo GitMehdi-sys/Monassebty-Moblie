@@ -177,9 +177,16 @@ void main() {
       expect(find.text('Dar Sakia'), findsNothing);
       await tap(tester, find.text('Palmier Events'));
       expect(api.assignment, 'demo-2');
+      expect(find.text('Approved'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
       await tap(tester, find.text('Users'));
       expect(find.text('Manage users'), findsOneWidget);
       expect(find.text('Normal User'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'normal');
+      await tester.pumpAndSettle();
+      expect(find.text('Normal User'), findsOneWidget);
+      expect(find.text('Applicant'), findsNothing);
       await tap(tester, find.text('Manage'));
       expect(find.text('Manage catalog'), findsOneWidget);
       expect(find.text('Add listing'), findsOneWidget);

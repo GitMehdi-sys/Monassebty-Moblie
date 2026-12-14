@@ -307,9 +307,12 @@ class _ShellState extends State<_Shell> {
                         Expanded(
                           child: ColoredBox(
                             color: paper,
-                            child: KeyedSubtree(
-                              key: ObjectKey(current),
-                              child: content(),
+                            child: AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 180),
+                              child: KeyedSubtree(
+                                key: ObjectKey(current),
+                                child: content(),
+                              ),
                             ),
                           ),
                         ),
@@ -378,7 +381,8 @@ class _Tabs extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(vertical: 2),
                       child: Column(
                         children: [
-                          Container(
+                          AnimatedContainer(
+                            duration: const Duration(milliseconds: 180),
                             width: 58,
                             height: 29,
                             decoration: BoxDecoration(
