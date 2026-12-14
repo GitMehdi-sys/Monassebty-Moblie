@@ -1,12 +1,19 @@
+import { purchase } from './catalog/commerce.js';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import { z } from 'zod';
-import { callService, input, plannerId, server, slug } from './shared/http.js';
+import { accounts } from './accounts.js';
+import { callService, HttpError, input, server, slug } from './shared/http.js';
 
 type Services = { catalog: string; planner: string; quotes: string };
 
-export async function gateway(services: Services, origins: string[] = []) {
+export async function gateway(
+  services: Services,
+  origins: string[] = [],
+  directory = './data',
+  options: { ownerId?: string; demo?: boolean } = {},
+) {
   const app = server();
   await app.register(helmet);
   await app.register(cors, {
@@ -15,12 +22,57 @@ export async function gateway(services: Services, origins: string[] = []) {
   });
   await app.register(rateLimit, { max: 120, timeWindow: '1 minute' });
 
+  app.addHook('onSend', async (_, reply) => {
+    reply.header('cache-control', 'no-store');
+  });
+  const { accountId, allow } = accounts(app, directory, services.catalog, options.ownerId);
+  app.get('/api/v1/orders', async (request) => {
+    const user = await allow(request, 'customer', 'vendor');
+    return { orders: await callService(services.catalog, '/orders', { id: user.id }) };
+  });
+  app.post('/api/v1/orders', async (request, reply) => {
+    const user = await allow(request, 'customer');
+    if (!options.demo) throw new HttpError(403, 'Test checkout disabled.');
+    const body = { ...input(purchase, request.body), email: user.email };
+    const result = await callService(services.catalog, '/orders', { method: 'POST', id: user.id, body });
+    const receipt = z
+      .object({
+        id: z.uuid(),
+        name: z.string(),
+        date: z.iso.date(),
+        total: z.int(),
+        payment: z.literal('simulated'),
+        currency: z.literal('MAD'),
+      })
+      .parse(result);
+    return reply.code(201).send(receipt);
+  });
+  app.get('/api/v1/vendor', async (request) => {
+    const { id } = await allow(request, 'vendor');
+    const [venues, requests] = await Promise.all([
+      callService(services.catalog, '/managed', { id }),
+      callService(services.quotes, '/inbox', { id }),
+    ]);
+    return { venues, requests };
+  });
+  app.put('/api/v1/vendor/availability', async (request) =>
+    callService(services.catalog, '/availability', {
+      id: (await allow(request, 'vendor')).id,
+      method: 'PUT',
+      body: request.body,
+    }),
+  );
+
   app.get('/ready', async () => {
     await Promise.all(Object.values(services).map((url) => callService(url, '/health')));
     return { status: 'ok' };
   });
 
-  app.get('/api/v1/catalog', async () => callService(services.catalog, '/catalog'));
+  app.get('/api/v1/catalog', async () => ({
+    ...z.record(z.string(), z.unknown()).parse(await callService(services.catalog, '/catalog')),
+    serverTime: new Date().toISOString(),
+    demo: options.demo === true,
+  }));
   app.get('/api/v1/venues', async (request) => {
     const query = new URLSearchParams(input(z.record(z.string(), z.string()), request.query));
     return callService(services.catalog, '/venues?' + query);
@@ -31,7 +83,7 @@ export async function gateway(services: Services, origins: string[] = []) {
   app.get('/api/v1/vendor-categories', async () => callService(services.catalog, '/vendor-categories'));
 
   app.get('/api/v1/planner', async (request) => {
-    const id = plannerId(request);
+    const id = await accountId(request);
     const [plan, requests] = await Promise.all([
       callService(services.planner, '/planner', { id }),
       callService(services.quotes, '/quote-requests', { id }),
@@ -40,18 +92,18 @@ export async function gateway(services: Services, origins: string[] = []) {
   });
   app.put('/api/v1/planner', async (request) =>
     callService(services.planner, '/planner', {
-      id: plannerId(request),
+      id: await accountId(request),
       method: 'PUT',
       body: request.body,
     }),
   );
 
   app.get('/api/v1/quote-requests', async (request) =>
-    callService(services.quotes, '/quote-requests', { id: plannerId(request) }),
+    callService(services.quotes, '/quote-requests', { id: await accountId(request) }),
   );
   app.post('/api/v1/quote-requests', async (request, reply) => {
     const quote = await callService(services.quotes, '/quote-requests', {
-      id: plannerId(request),
+      id: await accountId(request),
       method: 'POST',
       body: request.body,
     });

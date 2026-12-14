@@ -23,7 +23,8 @@ class _QuoteFormState extends State<_QuoteForm> {
   final form = GlobalKey<FormState>();
   late DateTime date = widget.initialDate;
   late final guests = TextEditingController(text: '${widget.plan.guestCount}');
-  final email = TextEditingController();
+  late final email = TextEditingController(text: widget.plan.email);
+  bool get sending => widget.plan.signedIn && widget.venue.connected;
   final message = TextEditingController();
   bool saving = false;
 
@@ -46,16 +47,20 @@ class _QuoteFormState extends State<_QuoteForm> {
       email: email.text.trim(),
       message: message.text.trim(),
     );
-    final saved = await widget.plan.addRequest(request);
+    final saved = await widget.plan.addRequest(request, send: sending);
     if (!mounted) return;
     if (saved) {
       widget.onSubmit(request);
     } else {
       setState(() => saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'Could not save the request on this device. Try again.',
+            tr(
+              request.status == 'rejected'
+                  ? 'Request rejected. Check the date and details.'
+                  : 'Could not save the request on this device. Try again.',
+            ),
           ),
         ),
       );
@@ -74,12 +79,12 @@ class _QuoteFormState extends State<_QuoteForm> {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Text(
-        label,
+        tr(label),
         style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
       ),
       const SizedBox(height: 6),
       Semantics(
-        label: label,
+        label: tr(label),
         child: TextFormField(
           controller: controller,
           keyboardType: keyboard,
@@ -89,7 +94,8 @@ class _QuoteFormState extends State<_QuoteForm> {
               ? TextInputAction.next
               : TextInputAction.newline,
           decoration: InputDecoration(
-            hintText: hint,
+            hintText: tr(hint),
+            errorMaxLines: 3,
             suffixIcon: icon == null
                 ? null
                 : Padding(
@@ -111,130 +117,173 @@ class _QuoteFormState extends State<_QuoteForm> {
         Expanded(
           child: Form(
             key: form,
-            child: screenScroll([
-              heading('Request a quote', size: 47),
-              const SizedBox(height: 8),
-              supporting(
-                'Share your wedding details so the venue can check availability and send a price.',
-                size: 16,
-              ),
-              const SizedBox(height: 19),
-              Surface(
-                color: pink,
-                outlined: false,
-                padding: const EdgeInsets.all(8),
-                child: Row(
-                  children: [
-                    photo(venue.photo, width: 62, height: 49, radius: 10),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          section(venue.name, size: 17),
-                          const SizedBox(height: 3),
-                          Text(
-                            'From ${money(venue.price)}',
-                            style: const TextStyle(color: berry),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+            child: ListView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+              children: [
+                heading('Request a quote', size: 47),
+                const SizedBox(height: 8),
+                supporting(
+                  sending
+                      ? 'Choose a published date to send a request to the vendor inbox.'
+                      : 'Prepare a quote request. Drafts stay on this device.',
+                  size: 16,
                 ),
-              ),
-              const SizedBox(height: 26),
-              const Text(
-                'Wedding date',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 6),
-              FormField<DateTime>(
-                initialValue: date,
-                validator: (_) =>
-                    date.isBefore(DateUtils.dateOnly(DateTime.now()))
-                    ? 'Choose a date today or later.'
-                    : null,
-                builder: (field) => Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Surface(
-                      onTap: () async {
-                        final value = await selectDate(context, date);
-                        if (value == null || !mounted) return;
-                        setState(() => date = value);
-                        if (field.mounted) field.didChange(value);
-                      },
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 13,
-                        vertical: 15,
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: supporting(dateLabel(date), size: 15),
-                          ),
-                          artIcon('CalendarBerry', size: 20),
-                          const SizedBox(width: 3),
-                        ],
-                      ),
-                    ),
-                    if (field.hasError)
-                      Padding(
-                        padding: const EdgeInsets.only(left: 12, top: 4),
-                        child: Text(
-                          field.errorText!,
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
-                            fontSize: 12,
-                          ),
+                const SizedBox(height: 19),
+                Surface(
+                  color: pink,
+                  outlined: false,
+                  padding: const EdgeInsets.all(8),
+                  child: Row(
+                    children: [
+                      photo(venue.photo, width: 62, height: 49, radius: 10),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            section(venue.name, size: 17),
+                            const SizedBox(height: 3),
+                            Text(
+                              tr('From {0}', [money(venue.price)]),
+                              style: const TextStyle(color: berry),
+                            ),
+                          ],
                         ),
                       ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              gap,
-              field(
-                'Estimated guests',
-                guests,
-                hint: '150',
-                icon: 'PeopleBerry',
-                keyboard: TextInputType.number,
-                validator: (value) {
-                  final count = int.tryParse(value?.trim() ?? '');
-                  return count == null || count < 1 || count > venue.capacity
-                      ? 'Enter 1 to ${venue.capacity} guests.'
-                      : null;
-                },
-              ),
-              gap,
-              field(
-                'Your email',
-                email,
-                hint: 'you@example.com',
-                icon: 'MailBerry',
-                keyboard: TextInputType.emailAddress,
-                validator: (value) =>
-                    RegExp(r'^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$')
-                        .hasMatch(value?.trim() ?? '')
-                    ? null
-                    : 'Enter a valid email address.',
-              ),
-              gap,
-              field(
-                'Message to the venue · optional',
-                message,
-                hint: 'Tell us what you have in mind',
-                lines: 2,
-              ),
-            ], top: 8),
+                const SizedBox(height: 26),
+                Text(
+                  tr('Wedding date'),
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 6),
+                FormField<DateTime>(
+                  initialValue: date,
+                  validator: (_) => date.isBefore(today)
+                      ? tr('Choose a date today or later.')
+                      : sending && !venue.availableDates.contains(dayKey(date))
+                      ? tr('Choose an available date.')
+                      : null,
+                  builder: (field) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Surface(
+                        onTap: () async {
+                          final value = await selectDate(
+                            context,
+                            date,
+                            available: sending ? venue.availableDates : null,
+                          );
+                          if (value == null || !mounted) return;
+                          setState(() => date = value);
+                          if (field.mounted) field.didChange(value);
+                        },
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 13,
+                          vertical: 15,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: supporting(dateLabel(date), size: 15),
+                            ),
+                            artIcon('CalendarBerry', size: 20),
+                            const SizedBox(width: 3),
+                          ],
+                        ),
+                      ),
+                      if (sending) ...[
+                        if (venue.availableDates.isEmpty)
+                          supporting('No dates published yet.'),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            for (final day in venue.availableDates.take(6))
+                              ChoiceChip(
+                                label: Text(dateLabel(DateTime.parse(day))),
+                                selected: dayKey(date) == day,
+                                onSelected: (_) {
+                                  setState(() => date = DateTime.parse(day));
+                                  field.didChange(date);
+                                },
+                              ),
+                          ],
+                        ),
+                      ],
+                      if (field.hasError)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 12, top: 4),
+                          child: Text(
+                            field.errorText!,
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.error,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                gap,
+                field(
+                  'Estimated guests',
+                  guests,
+                  hint: '150',
+                  icon: 'PeopleBerry',
+                  keyboard: TextInputType.number,
+                  validator: (value) {
+                    final count = int.tryParse(value?.trim() ?? '', radix: 10);
+                    return count == null ||
+                            count < 1 ||
+                            count > venue.capacity ||
+                            count > 100000
+                        ? tr('Enter 1 to {0} guests.', [
+                            venue.capacity.clamp(1, 100000),
+                          ])
+                        : null;
+                  },
+                ),
+                gap,
+                field(
+                  'Your email',
+                  email,
+                  hint: 'you@example.com',
+                  icon: 'MailBerry',
+                  keyboard: TextInputType.emailAddress,
+                  validator: _emailError,
+                ),
+                gap,
+                field(
+                  'Message to the venue · optional',
+                  message,
+                  hint: 'Tell us what you have in mind',
+                  lines: 2,
+                  validator: (value) => (value?.trim().length ?? 0) > 2000
+                      ? tr('Use at most 2,000 characters.')
+                      : null,
+                ),
+              ],
+            ),
           ),
         ),
-        stickyAction(
-          saving ? 'Saving…' : 'Save quote request',
-          saving ? null : save,
-          note: 'Demo · Saved to your plan; the venue is not contacted.',
-        ),
+        if (MediaQuery.viewInsetsOf(context).bottom == 0)
+          stickyAction(
+            saving
+                ? 'Saving…'
+                : sending
+                ? 'Send quote request'
+                : 'Save quote request',
+            saving || (sending && venue.availableDates.isEmpty) ? null : save,
+            note: sending
+                ? 'A quote does not reserve a date.'
+                : widget.plan.signedIn
+                ? 'Save a quote draft in your wedding plan.'
+                : 'Sign in from Profile to send requests.',
+          ),
       ],
     );
   }
@@ -265,12 +314,27 @@ extension _QuoteConfirmation on _ShellState {
             ),
           ),
           const SizedBox(height: 23),
-          Center(child: heading('Request saved', size: 56)),
+          Center(
+            child: heading(
+              request.status == 'draft'
+                  ? 'Request saved'
+                  : statusLabel(request),
+              size: 44,
+            ),
+          ),
           const SizedBox(height: 16),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14),
             child: supporting(
-              'Your request for ${plan.venueById(request.venueId)?.name ?? request.venueId} was saved to your wedding plan. The venue is not contacted in this demo.',
+              switch (request.status) {
+                'delivered' => tr('Your request reached the inbox of {0}.', [
+                  plan.venueById(request.venueId)?.name ?? request.venueId,
+                ]),
+                'pending' =>
+                  'Waiting for confirmation. We will retry automatically.',
+                'rejected' => 'Request rejected. Check the date and details.',
+                _ => 'Draft saved on this device. No message was sent.',
+              },
               size: 17,
               align: TextAlign.center,
             ),
@@ -283,9 +347,11 @@ extension _QuoteConfirmation on _ShellState {
               children: [
                 eyebrow('WHAT HAPPENS NEXT'),
                 const SizedBox(height: 13),
-                const Text(
-                  'You can review the request and its details in My wedding.',
-                  style: TextStyle(height: 1.5, color: ink, fontSize: 15),
+                Text(
+                  tr(
+                    'You can review the request and its details in My wedding.',
+                  ),
+                  style: const TextStyle(height: 1.5, color: ink, fontSize: 15),
                 ),
               ],
             ),
@@ -296,7 +362,7 @@ extension _QuoteConfirmation on _ShellState {
           Center(
             child: TextButton(
               onPressed: viewRequests,
-              child: const Text('Go to My wedding'),
+              child: Text(tr('Go to My wedding')),
             ),
           ),
         ], top: 72),
@@ -304,3 +370,10 @@ extension _QuoteConfirmation on _ShellState {
     ],
   );
 }
+
+String statusLabel(QuoteRequest request) => tr(switch (request.status) {
+  'delivered' => 'Delivered to vendor',
+  'pending' => 'Pending delivery',
+  'rejected' => 'Request rejected',
+  _ => 'Local draft',
+});

@@ -1,12 +1,19 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import 'api.dart';
+import 'calendar.dart';
+import 'strings.dart';
 import 'design.dart';
 import 'model.dart';
 
 part 'marketplace.dart';
 part 'planner.dart';
 part 'quote.dart';
+part 'account.dart';
+part 'commerce.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -14,16 +21,35 @@ Future<void> main() async {
   runApp(MonasebtyApp(plan: plan));
 }
 
-class MonasebtyApp extends StatelessWidget {
+class MonasebtyApp extends StatefulWidget {
   const MonasebtyApp({super.key, required this.plan});
   final Plan plan;
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'Monasebty',
-    debugShowCheckedModeBanner: false,
-    theme: appTheme(),
-    home: _Shell(plan: plan),
+  State<MonasebtyApp> createState() => _AppState();
+}
+
+class _AppState extends State<MonasebtyApp> {
+  late Plan plan = widget.plan;
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: plan,
+    builder: (context, _) {
+      language = plan.language;
+      return MaterialApp(
+        title: 'Monasebty',
+        debugShowCheckedModeBanner: false,
+        theme: appTheme(),
+        locale: Locale(language),
+        supportedLocales: const [Locale('en'), Locale('fr'), Locale('ar')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: _Shell(
+          key: ObjectKey(plan),
+          plan: plan,
+          replace: (value) => setState(() => plan = value),
+        ),
+      );
+    },
   );
 }
 
@@ -41,6 +67,9 @@ enum _Page {
   budget(2),
   guests(2),
   requests(2),
+  vendor(3),
+  admin(3),
+  portal(3),
   profile(3);
 
   const _Page(this.tab);
@@ -48,15 +77,23 @@ enum _Page {
 }
 
 class _Screen {
-  const _Screen(this.page, {this.venue, this.request, this.category});
+  const _Screen(
+    this.page, {
+    this.venue,
+    this.request,
+    this.category,
+    this.date,
+  });
   final _Page page;
   final Venue? venue;
   final QuoteRequest? request;
   final String? category;
+  final DateTime? date;
 }
 
 class _Shell extends StatefulWidget {
-  const _Shell({required this.plan});
+  const _Shell({super.key, required this.plan, required this.replace});
+  final ValueChanged<Plan> replace;
   final Plan plan;
 
   @override
@@ -70,8 +107,43 @@ class _ShellState extends State<_Shell> {
   Plan get plan => widget.plan;
   _Screen get screen => _stack.last;
 
-  void open(_Page page, {Venue? venue, String? category}) {
-    setState(() => _stack.add(_Screen(page, venue: venue, category: category)));
+  Timer? retryTimer;
+  AppLifecycleListener? lifecycle;
+  bool syncing = false;
+  @override
+  void initState() {
+    super.initState();
+    lifecycle = AppLifecycleListener(onResume: sync);
+    if (plan.preferences != null) {
+      retryTimer = Timer.periodic(const Duration(seconds: 30), (_) => sync());
+    }
+  }
+
+  Future<void> sync() async {
+    if (syncing) return;
+    syncing = true;
+    try {
+      if (plan.pending && !plan.expired) await plan.retry();
+      if (mounted) await plan.refreshCatalog();
+      if (mounted && plan.catalogOnline) await plan.refreshAccount();
+    } finally {
+      syncing = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    lifecycle?.dispose();
+    retryTimer?.cancel();
+    super.dispose();
+  }
+
+  void open(_Page page, {Venue? venue, String? category, DateTime? date}) {
+    setState(
+      () => _stack.add(
+        _Screen(page, venue: venue, category: category, date: date),
+      ),
+    );
   }
 
   void back() {
@@ -127,16 +199,16 @@ class _ShellState extends State<_Shell> {
     ),
     _Page.vendors => vendors(screen.category),
     _Page.venue => _VenueDetails(
-      venue: screen.venue!,
+      venue: plan.venueById(screen.venue!.id) ?? screen.venue!,
       plan: plan,
       back: back,
-      quote: () => open(_Page.quote, venue: screen.venue!),
+      quote: (date) => open(_Page.quote, venue: screen.venue!, date: date),
     ),
     _Page.quote => _QuoteForm(
-      venue: screen.venue!,
+      venue: plan.venueById(screen.venue!.id) ?? screen.venue!,
       plan: plan,
       back: back,
-      initialDate: filters.date ?? plan.date,
+      initialDate: screen.date ?? filters.date ?? plan.date,
       onSubmit: confirm,
     ),
     _Page.confirmation => confirmation(screen.request!),
@@ -146,6 +218,20 @@ class _ShellState extends State<_Shell> {
     _Page.budget => budget(),
     _Page.guests => guests(),
     _Page.requests => requests(),
+    _Page.vendor =>
+      plan.role == 'vendor' ? _VendorPage(plan: plan, back: back) : profile(),
+    _Page.admin =>
+      plan.role == 'super_admin'
+          ? _ReviewPage(plan: plan, back: back)
+          : profile(),
+    _Page.portal => _VendorPortalPage(
+      plan: plan,
+      back: back,
+      openPage: open,
+      onAuth: ({bool register = false}) =>
+          authenticate(register: register, portal: true),
+      onSignOut: signOut,
+    ),
     _Page.profile => profile(),
   };
 
@@ -155,7 +241,8 @@ class _ShellState extends State<_Shell> {
     builder: (context, _) {
       final current = screen;
       final tabIndex = current.page.tab;
-      final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
+      final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+      final bottomInset = MediaQuery.paddingOf(context).bottom;
       final bottomColor =
           tabIndex != null ||
               {_Page.quote, _Page.venue, _Page.filters}.contains(current.page)
@@ -180,7 +267,7 @@ class _ShellState extends State<_Shell> {
                   color: paper,
                   child: SafeArea(
                     bottom: false,
-                    minimum: const EdgeInsets.only(top: 40),
+                    minimum: const EdgeInsets.only(top: 8),
                     child: Column(
                       children: [
                         Expanded(
@@ -192,13 +279,25 @@ class _ShellState extends State<_Shell> {
                             ),
                           ),
                         ),
+                        if (tabIndex != null &&
+                            (plan.conflict ||
+                                plan.expired ||
+                                plan.invalidPlan ||
+                                plan.cacheError ||
+                                plan.pending))
+                          TextButton(
+                            onPressed: () => tab(3),
+                            child: Text(tr(syncLabel)),
+                          ),
                         if (tabIndex != null)
                           _Tabs(selected: tabIndex, onTap: tab),
                         ColoredBox(
                           color: bottomColor,
                           child: SizedBox(
                             width: double.infinity,
-                            height: bottomInset < 16 ? 16 : bottomInset,
+                            height: keyboardOpen
+                                ? 0
+                                : (bottomInset < 8 ? 8 : bottomInset),
                           ),
                         ),
                       ],
@@ -257,7 +356,7 @@ class _Tabs extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            labels[index],
+                            tr(labels[index]),
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 12,

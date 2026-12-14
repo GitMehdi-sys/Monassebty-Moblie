@@ -2,7 +2,7 @@ part of 'main.dart';
 
 extension _Planner on _ShellState {
   String get progressLabel =>
-      '${plan.tasksDone} of ${plan.tasks.length} tasks complete';
+      tr('{0} of {1} tasks complete', [plan.tasksDone, plan.tasks.length]);
 
   Widget wedding() => screenScroll([
     heading('My wedding', size: 50),
@@ -54,7 +54,7 @@ extension _Planner on _ShellState {
           LinearProgressIndicator(
             value: plan.tasksDone / plan.tasks.length,
             minHeight: 7,
-            semanticsLabel: 'Wedding checklist progress',
+            semanticsLabel: tr('Wedding checklist progress'),
             backgroundColor: berry,
             color: peach,
             borderRadius: BorderRadius.circular(6),
@@ -67,7 +67,7 @@ extension _Planner on _ShellState {
     const SizedBox(height: 12),
     menuRow(
       'Checklist',
-      '${plan.tasks.length - plan.tasksDone} tasks left',
+      tr('{0} tasks left', [plan.tasks.length - plan.tasksDone]),
       'ListInk',
       lilac,
       () => open(_Page.checklist),
@@ -83,7 +83,7 @@ extension _Planner on _ShellState {
     const SizedBox(height: 10),
     menuRow(
       'Guest list',
-      '${grouped(plan.guestCount)} guests planned',
+      tr('{0} guests planned', [grouped(plan.guestCount)]),
       'PeopleInk',
       sage,
       () => open(_Page.guests),
@@ -205,7 +205,7 @@ extension _Planner on _ShellState {
             children: [
               Expanded(
                 child: Text(
-                  title,
+                  tr(title),
                   style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w500,
@@ -243,7 +243,12 @@ extension _Planner on _ShellState {
       initial: '$initial',
       label: inputLabel,
       inputType: TextInputType.number,
-      validate: nonnegativeInteger,
+      validate: (text) {
+        return nonnegativeInteger(
+          text,
+          maximum: inputLabel == 'Number of guests' ? 1000000 : 2000000000,
+        );
+      },
     );
     if (mounted && value != null) save(int.parse(value));
   }
@@ -252,7 +257,7 @@ extension _Planner on _ShellState {
     totalCard(
       'TOTAL ESTIMATE',
       money(plan.estimatedBudget),
-      'Across ${plan.budget.length} categories',
+      tr('Across {0} categories', [plan.budget.length]),
       lilac,
       berry,
     ),
@@ -264,7 +269,7 @@ extension _Planner on _ShellState {
         estimate.key,
         money(estimate.value),
         () => editNumber(
-          '${estimate.key} estimate',
+          tr('{0} estimate', [tr(estimate.key)]),
           estimate.value,
           'Amount in MAD',
           (value) => plan.setEstimate(estimate.key, value),
@@ -276,8 +281,8 @@ extension _Planner on _ShellState {
       plannerPage('Guest list', 'Plan how many people to invite.', [
         totalCard(
           'PLANNED GUESTS',
-          '${grouped(plan.guestCount)} guests',
-          'Across ${plan.groups.length} groups',
+          tr('{0} guests', [grouped(plan.guestCount)]),
+          tr('Across {0} groups', [plan.groups.length]),
           sage,
           forest,
         ),
@@ -287,7 +292,7 @@ extension _Planner on _ShellState {
         for (final group in plan.groups.entries)
           editableRow(
             group.key,
-            '${grouped(group.value)} guests',
+            tr('{0} guests', [grouped(group.value)]),
             () => editNumber(
               group.key,
               group.value,
@@ -333,7 +338,7 @@ extension _Planner on _ShellState {
                         ),
                         const SizedBox(height: 5),
                         supporting(
-                          '${dateLabel(request.date)} · ${request.guests} guests',
+                          '${dateLabel(request.date)} · ${tr("{0} guests", [request.guests])}',
                         ),
                       ],
                     ),
@@ -350,9 +355,12 @@ extension _Planner on _ShellState {
                   horizontal: 11,
                   vertical: 5,
                 ),
-                child: const Text(
-                  'Saved request',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+                child: Text(
+                  statusLabel(request),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12,
+                  ),
                 ),
               ),
             ],
@@ -374,102 +382,35 @@ extension _Planner on _ShellState {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('${dateLabel(request.date)} · ${request.guests} guests'),
+            Text(
+              '${dateLabel(request.date)} · ${tr("{0} guests", [request.guests])}',
+            ),
             gap,
             Text(request.email),
             if (request.message.isNotEmpty) ...[gap, Text(request.message)],
             gap,
-            supporting('Saved to your wedding plan.'),
+            supporting(statusLabel(request)),
           ],
         ),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Done'),
+          child: Text(tr('Done')),
         ),
       ],
     ),
   );
 
-  Widget profile() => screenScroll([
-    heading('Profile', size: 50),
-    const SizedBox(height: 34),
-    Surface(
-      color: pink,
-      radius: 22,
-      outlined: false,
-      padding: const EdgeInsets.all(13),
-      child: Row(
-        children: [
-          Container(
-            width: 61,
-            height: 61,
-            alignment: Alignment.center,
-            decoration: const BoxDecoration(
-              color: white,
-              shape: BoxShape.circle,
-            ),
-            child: artIcon('UserBerry', size: 28),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                section('Demo profile'),
-                const SizedBox(height: 3),
-                supporting('you@example.com'),
-              ],
-            ),
-          ),
-        ],
-      ),
-    ),
-    const SizedBox(height: 32),
-    section('Preferences', size: 22),
-    const SizedBox(height: 12),
-    menuRow(
-      'Language',
-      'English',
-      'GlobeInk',
-      lilac,
-      () => profileInfo(
-        'Language',
-        'The Flutter concept is available in English.',
-      ),
-    ),
-    const SizedBox(height: 10),
-    menuRow(
-      'Location',
-      '${plan.city}, ${plan.country}',
-      'PinInk',
-      peach,
-      () => _showLocation(context, plan),
-    ),
-    const SizedBox(height: 10),
-    menuRow(
-      'Help',
-      'Frequently asked questions',
-      'HelpInk',
-      sage,
-      () => profileInfo(
-        'Help',
-        'Browse sample venues in Explore and tap the heart to compare favourites. '
-            'My wedding keeps your planning details and quote requests. They sync to the Monasebty service when it is available.',
-      ),
-    ),
-  ], top: 20);
-
   Future<void> profileInfo(String title, String message) => showDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
-      title: Text(title),
-      content: Text(message),
+      title: Text(tr(title)),
+      content: Text(tr(message)),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Done'),
+          child: Text(tr('Done')),
         ),
       ],
     ),
