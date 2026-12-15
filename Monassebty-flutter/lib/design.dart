@@ -415,17 +415,20 @@ Future<DateTime?> selectDate(
   DateTime? initial, {
   Set<String>? available,
 }) {
-  final lastDate = DateTime(today.year + 20, 12, 31);
+  final current = today;
+  final lastDate = DateTime(current.year + 20, 12, 31);
   var selected =
-      initial != null && !initial.isBefore(today) && !initial.isAfter(lastDate)
+      initial != null &&
+          !initial.isBefore(current) &&
+          !initial.isAfter(lastDate)
       ? initial
-      : today;
+      : current;
   if (available != null && !available.contains(dayKey(selected))) {
     final valid =
         available
             .where(
               (value) =>
-                  value.compareTo(dayKey(today)) >= 0 &&
+                  value.compareTo(dayKey(current)) >= 0 &&
                   value.compareTo(dayKey(lastDate)) <= 0,
             )
             .toList()
@@ -438,8 +441,8 @@ Future<DateTime?> selectDate(
         ? null
         : (day) => available.contains(dayKey(day)),
     context: context,
-    currentDate: today,
-    firstDate: today,
+    currentDate: current,
+    firstDate: current,
     initialDate: selected,
     lastDate: lastDate,
   );

@@ -5,6 +5,7 @@ const defaults = JSON.parse(await readFile('data/defaults.json', 'utf8'));
 const snapshot = {
   ...catalog,
   ...defaults,
+  date: defaults.date ?? new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Casablanca' }).format(new Date()),
   checklist: defaults.tasks.map(({ id, title, subtitle }) => ({ id, title, subtitle })),
   tasks: defaults.tasks.map((task) => task.complete),
   requests: [],

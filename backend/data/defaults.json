@@ -1,5 +1,4 @@
 {
-  "date": "2027-05-17",
   "saved": ["riad"],
   "tasks": [
     { "id": "date", "title": "Set the wedding date", "subtitle": "", "complete": true },

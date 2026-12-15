@@ -4,6 +4,7 @@ import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import { z } from 'zod';
 import { accounts } from './accounts.js';
+import { localClock } from './shared/dates.js';
 import { callService, HttpError, input, server, slug } from './shared/http.js';
 
 type Services = { catalog: string; planner: string; quotes: string };
@@ -135,9 +136,11 @@ export async function gateway(
 
   app.get('/api/v1/catalog', async () => ({
     ...z.record(z.string(), z.unknown()).parse(await callService(services.catalog, '/catalog')),
-    serverTime: new Date().toISOString(),
+    ...localClock(),
     demo: options.demo === true,
   }));
+  app.get('/api/v1/clock', async () => localClock());
+  app.get('/api/v1/planner-template', async () => callService(services.planner, '/planner-template'));
   app.get('/api/v1/venues', async (request) => {
     const query = new URLSearchParams(input(z.record(z.string(), z.string()), request.query));
     return callService(services.catalog, '/venues?' + query);

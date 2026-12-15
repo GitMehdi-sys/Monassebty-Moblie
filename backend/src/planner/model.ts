@@ -16,6 +16,7 @@ const fields = z.object({
 });
 const task = z.object({ id: slug, complete: z.boolean() });
 const defaults = fields.extend({
+  date: z.iso.date().optional(),
   tasks: z
     .array(task.extend({ title: z.string().min(1), subtitle: z.string() }))
     .min(1)
@@ -45,9 +46,24 @@ export class Planners {
     this.plans = new Documents(join(directory, 'planners'), stored);
   }
 
+  private template() {
+    return readJson(join(this.directory, 'defaults.json'), defaults);
+  }
+
+  private initial(template: Template) {
+    const current = today();
+    const date = template.date && template.date >= current ? template.date : current;
+    return stored.parse({ ...template, date });
+  }
+
+  async guestTemplate() {
+    const template = await this.template();
+    return { plan: this.initial(template), template };
+  }
+
   private async context() {
     const [template, venues, categories] = await Promise.all([
-      readJson(join(this.directory, 'defaults.json'), defaults),
+      this.template(),
       callService(this.catalog, '/venues'),
       callService(this.catalog, '/vendor-categories'),
     ]);
@@ -69,7 +85,7 @@ export class Planners {
     const plan = await this.plans.update(
       id,
       (current) =>
-        current ?? stored.parse({ ...template, date: template.date < today() ? today() : template.date }),
+        current ?? this.initial(template),
     );
     return { plan, template, ids };
   }

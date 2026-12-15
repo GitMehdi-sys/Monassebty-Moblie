@@ -37,7 +37,7 @@ Copy `.env.example` to `.env` to override defaults. Existing environment variabl
 Paths are relative to `DATA_DIR` (default `./data`). Copy both sample JSON files to a custom directory before using it.
 
 - Edit `catalog.json` to change the `cities` list, default `city`, venues, prices, capacities, photo names and vendor categories. Each venue has a `city` matching an entry in `cities`. Each category accepts optional `listings` with `name` and `description` strings. Use unique IDs with letters, digits, underscores or hyphens. Photo names refer to bundled Flutter PNGs without extensions.
-- Edit `defaults.json` to change the starting date, saved venues, budget and groups for new planners. Keep at least one task. Checklist labels, order and membership apply to existing plans too. Keep task IDs stable to preserve progress. The optional task with ID `date` is marked complete when the user sets a date.
+- Edit `defaults.json` to set the saved venues, budget and groups for new planners. The starting date defaults to today in Casablanca. Set `date` if you want a specific future wedding date. Keep at least one task. Checklist labels, order and membership apply to existing plans too. Keep task IDs stable to preserve progress. The optional task with ID `date` is marked complete when the user sets a date.
 - The services validate these files on each request. Flutter refreshes its snapshot on launch. Run `npm run offline` to regenerate the bundled first-launch sample from the two tracked JSON files before rebuilding Flutter.
 - The services create `planners/<uuid>.json` and `quotes/<uuid>.json` on demand. Keep user data outside version control. The default runtime folders are ignored. Each write uses a temporary file and atomic rename. Malformed documents are preserved and requests fail until the data is repaired.
 
@@ -45,7 +45,7 @@ Use one writer process per domain and data directory. This temporary file store 
 
 ## Local demo
 
-Run `npm run demo` from this directory. See the [four-account walkthrough](../README.md#try-the-local-demo). Only this mode enables simulated checkout. The isolated `.demo/` directory contains a private `logins.json` and its own data. Stop the server and move that directory to a private backup location if you want a fresh demo.
+Run `npm run demo` from this directory. See the [four-account walkthrough](../README.md#try-the-local-demo). Only this mode enables simulated checkout. The isolated `.demo/` directory contains a private `logins.json` and its own data. The first startup seeds the catalog, and later restarts keep listing changes. Stop the server and move that directory to a private backup location if you want a fresh demo.
 
 ## Connecting a vendor
 
@@ -75,7 +75,9 @@ Passwords use salted scrypt. Sessions expire after seven days, with up to eight 
 | `GET /orders`, `POST /orders` | Read authorized orders. Demo customers post `venue`, `date`, `expectedPrice` in MAD and a unique UUID `requestId` reused on retry. |
 | `GET /vendor` | Load assigned venues and received requests. |
 | `PUT /vendor/availability` | Submit `venue`, `date` and boolean `available`. |
-| `GET /catalog` | Return server time, cities, venues, published dates and categories. |
+| `GET /catalog` | Return cities, venues, published dates, categories and the Casablanca clock. |
+| `GET /clock` | Return `serverTime`, `localDate` and `timeZone` independently of the data services. |
+| `GET /planner-template` | Return the current starting checklist, budget, guest groups and wedding date for new guest plans. Requires no account. |
 | `GET /venues` | Search by `city`, `date`, `query`, `capacity=any\|small\|medium\|large`, `minPrice` and `maxPrice`. |
 | `GET /venues/:id` | Fetch a venue. |
 | `GET /vendor-categories` | List categories by name. |

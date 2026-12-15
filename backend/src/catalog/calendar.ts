@@ -22,6 +22,7 @@ export class Calendars {
   }
 
   private async withDates(store: Store) {
+    const currentDay = today();
     const owners = new Map(Object.entries(store.owners));
     const booked = new Set(store.orders.map((o) => slot(o.venue, o.date)));
     const data = await loadCatalog(this.directory);
@@ -32,7 +33,7 @@ export class Calendars {
         return {
           ...venue,
           connected: Boolean(owner),
-          availableDates: dates.filter((d) => d >= today() && !booked.has(slot(venue.id, d))),
+          availableDates: dates.filter((d) => d >= currentDay && !booked.has(slot(venue.id, d))),
         };
       }),
     );
@@ -67,7 +68,9 @@ export class Calendars {
         throw new HttpError(403, 'Venue is not assigned to this account.');
       }
       return this.dates.update(id + '-' + venue, (current) => {
-        const days = new Set((current ?? []).filter((d) => d >= today()));
+        const currentDay = today();
+        if (available && date < currentDay) throw new HttpError(400, 'Date has passed.');
+        const days = new Set((current ?? []).filter((d) => d >= currentDay));
         if (available) days.add(date);
         else days.delete(date);
         return [...days].sort();

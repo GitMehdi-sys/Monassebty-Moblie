@@ -130,9 +130,9 @@ class _ShellState extends State<_Shell> {
   });
 
   Future<void> _sync() async {
-    if (plan.pending && !plan.expired) await plan.retry();
-    if (!mounted) return;
     await plan.refreshCatalog();
+    if (!mounted) return;
+    if (plan.pending && !plan.expired) await plan.retry();
     if (!mounted) return;
     await plan.refreshAccount();
     if (mounted && plan.catalogOnline) setState(() => _syncVersion++);
@@ -206,54 +206,76 @@ class _ShellState extends State<_Shell> {
       ..addAll([const _Screen(_Page.wedding), const _Screen(_Page.requests)]);
   });
 
-  Widget content() => switch (screen.page) {
-    _Page.explore => explore(),
-    _Page.results => results(),
-    _Page.filters => _Filters(
-      plan: plan,
-      initial: filters,
-      query: query,
-      close: back,
-      apply: applyFilters,
-    ),
-    _Page.vendors => vendors(screen.category),
-    _Page.service => _VendorDetails(
-      service: plan.serviceById(screen.service!.id) ?? screen.service!,
-      plan: plan,
-      back: back,
-    ),
-    _Page.venue => _VenueDetails(
-      venue: plan.venueById(screen.venue!.id) ?? screen.venue!,
-      plan: plan,
-      back: back,
-      quote: (date) => open(_Page.quote, venue: screen.venue!, date: date),
-    ),
-    _Page.quote => _QuoteForm(
-      venue: plan.venueById(screen.venue!.id) ?? screen.venue!,
-      plan: plan,
-      back: back,
-      initialDate: screen.date ?? filters.date ?? plan.date,
-      onSubmit: confirm,
-    ),
-    _Page.confirmation => confirmation(screen.request!),
-    _Page.saved => saved(),
-    _Page.wedding => wedding(),
-    _Page.checklist => checklist(),
-    _Page.budget => budget(),
-    _Page.guests => guests(),
-    _Page.requests => requests(),
-    _Page.vendor || _Page.vendorListings => profile(),
-    _Page.admin => profile(),
-    _Page.portal => _VendorPortalPage(
-      plan: plan,
-      back: back,
-      openPage: open,
-      onAuth: ({bool register = false}) =>
-          authenticate(register: register, portal: true),
-      onSignOut: signOut,
-    ),
-    _Page.profile => profile(),
-  };
+  Widget content() {
+    final venue = screen.venue == null
+        ? null
+        : plan.venueById(screen.venue!.id);
+    final service = screen.service == null
+        ? null
+        : plan.serviceById(screen.service!.id);
+    if (plan.catalogOnline &&
+        ((screen.venue != null && venue == null) ||
+            (screen.service != null && service == null))) {
+      return Column(
+        children: [
+          screenHeader('Listing unavailable', back),
+          Expanded(
+            child: Center(
+              child: supporting('This listing is no longer in the directory.'),
+            ),
+          ),
+        ],
+      );
+    }
+    return switch (screen.page) {
+      _Page.explore => explore(),
+      _Page.results => results(),
+      _Page.filters => _Filters(
+        plan: plan,
+        initial: filters,
+        query: query,
+        close: back,
+        apply: applyFilters,
+      ),
+      _Page.vendors => vendors(screen.category),
+      _Page.service => _VendorDetails(
+        service: service ?? screen.service!,
+        plan: plan,
+        back: back,
+      ),
+      _Page.venue => _VenueDetails(
+        venue: venue ?? screen.venue!,
+        plan: plan,
+        back: back,
+        quote: (date) => open(_Page.quote, venue: screen.venue!, date: date),
+      ),
+      _Page.quote => _QuoteForm(
+        venue: venue ?? screen.venue!,
+        plan: plan,
+        back: back,
+        initialDate: screen.date ?? filters.date ?? plan.date,
+        onSubmit: confirm,
+      ),
+      _Page.confirmation => confirmation(screen.request!),
+      _Page.saved => saved(),
+      _Page.wedding => wedding(),
+      _Page.checklist => checklist(),
+      _Page.budget => budget(),
+      _Page.guests => guests(),
+      _Page.requests => requests(),
+      _Page.vendor || _Page.vendorListings => profile(),
+      _Page.admin => profile(),
+      _Page.portal => _VendorPortalPage(
+        plan: plan,
+        back: back,
+        openPage: open,
+        onAuth: ({bool register = false}) =>
+            authenticate(register: register, portal: true),
+        onSignOut: signOut,
+      ),
+      _Page.profile => profile(),
+    };
+  }
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(

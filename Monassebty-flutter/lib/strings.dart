@@ -692,6 +692,15 @@ const Map<String, (String, String)> _translations = {
   'Overview': ('Vue d’ensemble', 'نظرة عامة'),
   'Manage listings': ('Gérer les offres', 'إدارة العروض'),
   'Today · {0}': ('Aujourd’hui · {0}', 'اليوم · {0}'),
+  'Offline catalog · Retry': (
+    'Catalogue hors connexion · Réessayer',
+    'دليل دون اتصال · أعد المحاولة',
+  ),
+  'Listing unavailable': ('Offre indisponible', 'العرض غير متاح'),
+  'This listing is no longer in the directory.': (
+    'Cette offre ne figure plus dans le catalogue.',
+    'هذا العرض لم يعد موجوداً في الدليل.',
+  ),
   '{0} venue requests': ('{0} demandes de devis', '{0} طلب عرض سعر'),
   'Choose a category and add, edit, or delete what you offer.': (
     'Choisissez une catégorie pour ajouter, modifier ou supprimer vos offres.',

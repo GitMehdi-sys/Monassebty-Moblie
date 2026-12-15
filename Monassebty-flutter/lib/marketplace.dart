@@ -127,6 +127,16 @@ extension _Marketplace on _ShellState {
           ],
         ),
         const SizedBox(height: 14),
+        if (plan.preferences != null) ...[
+          supporting(tr('Today · {0}', [dateLabel(today)])),
+          if (!plan.catalogOnline)
+            OutlinedButton.icon(
+              onPressed: sync,
+              icon: const Icon(Icons.refresh, size: 18),
+              label: Text(tr('Offline catalog · Retry')),
+            ),
+          const SizedBox(height: 6),
+        ],
         heading('Create your wedding', size: 36),
         supporting('Search venues and services to build your day.'),
         const SizedBox(height: 6),

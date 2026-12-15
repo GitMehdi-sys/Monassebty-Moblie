@@ -254,6 +254,15 @@ For a physical Android or iOS device, `localhost` and `10.0.2.2` point to the wr
 flutter run --dart-define=API_BASE_URL=http://192.168.1.25:8080/api/v1
 ```
 
+For an Android device connected by USB, start `npm run dev` in `backend` for the regular API or `npm run demo` for the isolated demo accounts. In `Monassebty-flutter`, forward the device port and run the app:
+
+```powershell
+adb reverse tcp:8080 tcp:8080
+flutter run --dart-define=API_BASE_URL=http://127.0.0.1:8080/api/v1
+```
+
+For the demo over Wi-Fi, use the IP and preview port printed by `./start.sh` as the API origin (`http://<IP>:8765/api/v1` by default). Run a debug build for local HTTP. Release builds should use an HTTPS API URL.
+
 ## Running the backend
 
 The gateway listens on port 8080 by default. Copy `backend/.env.example` to `backend/.env` to customize the ports, data directory, allowed browser origins or service selection. The [backend guide](backend/README.md) covers independent processes and JSON storage.
@@ -352,7 +361,7 @@ The API validates request bodies, venue capacity, session credentials, dates, ra
 
 Guest plans stay on the device. Each signed-in account has a separate cache. Existing guest data is never automatically sent to a vendor or copied into an account. Sign in again after closing the app or reloading the browser. The client keeps the session token in memory.
 
-The app refreshes the catalog on startup, on resume and every 30 seconds while running. It uses the API clock and the Africa/Casablanca calendar for date validation. The bundled `assets/offline.json` supports first launch without the API. A cached availability list can become stale. The backend checks the date again before accepting a quote.
+The app refreshes the catalog on startup, on resume and every 30 seconds while running. New guest planners load the Node.js planner template, and guest edits stay on the device. If the API is unavailable, Explore labels the bundled or cached catalog as offline. Explore shows today's date in Laayoune using the API clock and the Africa/Casablanca calendar. The app can sync the clock even if the catalog fails to load. A cached availability list can become stale. The backend checks the date again before accepting a quote.
 
 When signed in, edits sync to the API. Temporary failures leave changes pending for retry. Profile → Sync checks the connection. If another device saved a newer planner, the app preserves the local edits and offers to reload the server copy with confirmation. A rejected submission is never labeled delivered. Retried quotes use a stable request ID.
 

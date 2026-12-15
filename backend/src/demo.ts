@@ -1,5 +1,5 @@
 // Isolated test environment. The optional LAN preview only exposes the UI and gateway routes. Never modify the normal data directory.
-import { existsSync } from 'node:fs';
+import { constants, existsSync } from 'node:fs';
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { demoAccount } from './accounts.js';
 import { Calendars } from './catalog/calendar.js';
@@ -7,7 +7,11 @@ import { today } from './shared/dates.js';
 
 const directory = './.demo';
 await mkdir(directory, { recursive: true, mode: 0o700 });
-await copyFile('./data/catalog.json', directory + '/catalog.json');
+try {
+  await copyFile('./data/catalog.json', directory + '/catalog.json', constants.COPYFILE_EXCL);
+} catch (error) {
+  if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+}
 const path = directory + '/logins.json';
 const credentials = (label: string, password: string) => ({
   email: label + '@demo.example',

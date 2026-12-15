@@ -17,7 +17,9 @@ class MonasebtyApi {
   final String? _token;
   static const _configuredUrl = String.fromEnvironment('API_BASE_URL');
   static String get baseUrl {
-    if (_configuredUrl.isNotEmpty) return _configuredUrl;
+    if (_configuredUrl.isNotEmpty) {
+      return _configuredUrl.replaceFirst(RegExp(r'/+$'), '');
+    }
     if (kIsWeb) {
       // The built app shares its origin with the API, including the LAN preview.
       // Flutter's development server runs on a separate port.
@@ -60,9 +62,17 @@ class MonasebtyApi {
 
   Future<Map<String, dynamic>> catalog() async {
     final data = await _request('catalog') as Map<String, dynamic>;
-    if (data['serverTime'] != null) syncClock(data['serverTime']);
+    syncClock(data['serverTime']);
     return data;
   }
+
+  Future<void> refreshClock() async {
+    final data = await _request('clock') as Map<String, dynamic>;
+    syncClock(data['serverTime']);
+  }
+
+  Future<Map<String, dynamic>> plannerTemplate() async =>
+      await _request('planner-template');
 
   Future<Map<String, dynamic>> loadSnapshot() async {
     final data = await Future.wait([catalog(), _request('planner')]);

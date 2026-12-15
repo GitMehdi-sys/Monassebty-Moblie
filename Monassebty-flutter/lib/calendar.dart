@@ -9,8 +9,10 @@ tz.Location _morocco() {
 
 DateTime? _server;
 final _elapsed = Stopwatch();
-void syncClock(String time) {
-  _server = DateTime.parse(time);
+void syncClock(Object? time) {
+  final instant = time is String ? DateTime.tryParse(time) : null;
+  if (instant == null || !instant.isUtc) return;
+  _server = instant;
   _elapsed
     ..reset()
     ..start();

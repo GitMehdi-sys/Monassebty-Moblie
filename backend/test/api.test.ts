@@ -163,13 +163,27 @@ test('catalog search, filters, details and live JSON edits', async (t) => {
     },
   ];
   await writeFile(path, JSON.stringify(data));
-  const { serverTime, demo, ...catalog } = (await app.inject('/api/v1/catalog')).json();
+  const { serverTime, localDate, timeZone, demo, ...catalog } = (await app.inject('/api/v1/catalog')).json();
   assert.ok(serverTime);
+  assert.equal(timeZone, 'Africa/Casablanca');
+  const morocco = new Intl.DateTimeFormat('sv-SE', { timeZone });
+  assert.equal(localDate, morocco.format(new Date(serverTime)));
+  const clock = (await app.inject('/api/v1/clock')).json();
+  assert.equal(clock.localDate, morocco.format(new Date(clock.serverTime)));
   assert.equal(demo, false);
   Object.assign(data.venues[0], { connected: false, availableDates: [] });
   assert.deepEqual(catalog, data);
   assert.deepEqual((await app.inject(url + '?capacity=small')).json(), data.venues);
   assert.deepEqual((await app.inject('/api/v1/vendor-categories')).json(), data.categories);
+  const templateFile = join(dir, 'defaults.json');
+  const defaults = JSON.parse(await readFile(templateFile, 'utf8'));
+  defaults.budget = { Catering: 25000 };
+  await writeFile(templateFile, JSON.stringify(defaults));
+  const template = (await app.inject('/api/v1/planner-template')).json();
+  assert.deepEqual(template.budget, defaults.budget);
+  assert.equal(template.date, morocco.format(new Date()));
+  assert.deepEqual(template.checklist.map((task: { id: string }) => task.id), defaults.tasks.map((task: { id: string }) => task.id));
+  assert.equal(template.requests, undefined);
   assert.deepEqual((await app.inject({ url: '/api/v1/planner', headers })).json().saved, []);
   await assign('new');
   const submit = (guests: number) =>

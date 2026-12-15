@@ -233,6 +233,7 @@ class Plan extends ChangeNotifier {
   final List<QuoteRequest> requests;
   DateTime date;
   bool _dirty = false;
+  bool _guestTemplatePending = false;
   Future<void> _pending = Future.value();
 
   Venue? venueById(String id) =>
@@ -286,6 +287,10 @@ class Plan extends ChangeNotifier {
       await rootBundle.loadString('assets/offline.json'),
     ) as Map<String, dynamic>;
     final base = Plan.fromSnapshot(fallback, preferences, api)..accountId = id;
+    if (api == null) {
+      base.date = today;
+      base._guestTemplatePending = true;
+    }
     try {
       final stored = await preferences.getString(base.cacheKey);
       if (stored != null) {
@@ -298,6 +303,8 @@ class Plan extends ChangeNotifier {
           ..accountId = id
           .._dirty = data['dirty'] ?? true
           .._profileDirty = data['profileDirty'] ?? false
+          .._guestTemplatePending =
+              api == null && data['guestTemplatePending'] == true
           ..name = data['name'] ?? '';
       }
     } catch (error) {
@@ -436,20 +443,63 @@ class Plan extends ChangeNotifier {
   }
 
   Future<void> refreshCatalog() async {
+    final source = api ?? const MonasebtyApi();
+    final template = _guestTemplatePending ? _fetchGuestTemplate(source) : null;
     try {
-      final data = await (api ?? const MonasebtyApi()).catalog();
+      final data = await source.catalog();
+      final incomingVenues = (data['venues'] as List)
+          .cast<Map<String, dynamic>>();
+      final incomingCategories = (data['categories'] as List)
+          .cast<Map<String, dynamic>>();
+      final incomingCities = List<String>.from(data['cities']);
+      final defaultCity = data['city'] as String;
+      venues = incomingVenues.map(Venue.fromJson).toList();
+      _venues = incomingVenues;
+      categories = incomingCategories;
+      cities = incomingCities;
       demo = data['demo'] == true;
-      _venues = (data['venues'] as List).cast<Map<String, dynamic>>();
-      venues = _venues.map(Venue.fromJson).toList();
-      categories = (data['categories'] as List).cast<Map<String, dynamic>>();
-      cities = List<String>.from(data['cities']);
-      if (!cities.contains(city)) city = data['city'];
+      if (!cities.contains(city)) city = defaultCity;
       catalogOnline = true;
     } catch (_) {
       catalogOnline = false;
+      try {
+        await source.refreshClock();
+      } catch (_) {
+        // Continue using the last synchronized clock, or device time on first launch.
+      }
+    }
+    final defaults = await template;
+    if (_guestTemplatePending && defaults != null) {
+      try {
+        final incoming = Plan.fromSnapshot({
+          'city': city,
+          'country': country,
+          'cities': cities,
+          'venues': _venues,
+          'categories': categories,
+          'requests': [],
+          ...defaults,
+        });
+        checklist = incoming.checklist;
+        tasks
+          ..clear()
+          ..addAll(incoming.tasks);
+        _mergeOfflineChanges(incoming);
+        _guestTemplatePending = false;
+      } catch (_) {
+        // Keep the offline planner if the template cannot be used.
+      }
     }
     await _persistLocal();
     notifyListeners();
+  }
+
+  Future<Map<String, dynamic>?> _fetchGuestTemplate(MonasebtyApi source) async {
+    try {
+      return await source.plannerTemplate();
+    } catch (_) {
+      return null;
+    }
   }
 
   void updateProfile({String? displayName, String? location, String? locale}) {
@@ -570,6 +620,7 @@ class Plan extends ChangeNotifier {
   }
 
   void _commit({bool profileOnly = false}) {
+    if (!profileOnly) _guestTemplatePending = false;
     if (!profileOnly && signedIn) _dirty = true;
     _generation++;
     // Save immediately even if an earlier network write is still in flight.
@@ -625,6 +676,7 @@ class Plan extends ChangeNotifier {
           'venues': _venues,
           'categories': categories,
           'dirty': _dirty,
+          if (!signedIn) 'guestTemplatePending': _guestTemplatePending,
           'checklist': checklist,
           'requests': requests
               .map((q) => {...q.toJson(), 'status': q.status})
